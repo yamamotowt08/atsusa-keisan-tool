@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>報告書の厚さ計算</title>
+<meta name="description" content="印刷する前に、報告書全体の厚さ（mm）と入るファイルの大きさがわかります。">
+<style>
+  :root {
+    --bg: #f5f7fa; --card: #ffffff; --text: #1f2933; --sub: #52606d; --muted: #7b8794; --line: #d9e2ec;
+    --accent: #1f4e79; --accent-2: #2e75b6; --soft: #eef3f9; --warn-bg: #fff4d6; --warn-line: #e0b84c;
+    --ok: #1d7a3e; --ok-bg: #e6f4ea; --ng: #b42318; --ng-bg: #fdecea; --input: #ffffff;
+    --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #4a3aa7; --s8: #e34948;
+    --other: #9aa5b1; --extra: #c3ccd5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161c; --card: #1b2129; --text: #e6eaef; --sub: #a6b0bb; --muted: #8592a0; --line: #2c3540;
+      --accent: #8cb8e6; --accent-2: #5b9bd8; --soft: #222b36; --warn-bg: #2e2816; --warn-line: #a9862c;
+      --ok: #6fcf8f; --ok-bg: #16301f; --ng: #ff8a80; --ng-bg: #3a1a18; --input: #12161c;
+      --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+      --other: #66717d; --extra: #46505b;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161c; --card: #1b2129; --text: #e6eaef; --sub: #a6b0bb; --muted: #8592a0; --line: #2c3540;
+    --accent: #8cb8e6; --accent-2: #5b9bd8; --soft: #222b36; --warn-bg: #2e2816; --warn-line: #a9862c;
+    --ok: #6fcf8f; --ok-bg: #16301f; --ng: #ff8a80; --ng-bg: #3a1a18; --input: #12161c;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+    --other: #66717d; --extra: #46505b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.7;
+         font-family: "游ゴシック", "Yu Gothic", "Meiryo", "Hiragino Sans", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 28px 16px 56px; }
+  h1 { margin: 0; font-size: 1.7rem; color: var(--accent); }
+  .lead { margin: 4px 0 20px; color: var(--sub); }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-bottom: 20px; }
+  .card h2 { margin: 0 0 10px; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+  .num { display: inline-flex; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-2); color: #fff;
+         align-items: center; justify-content: center; font-size: .9rem; flex: none; }
+  .hint { color: var(--sub); font-size: .9rem; margin: 0 0 10px; }
+  .drop { border: 2px dashed var(--accent-2); border-radius: 12px; background: var(--soft); padding: 22px 16px; text-align: center;
+          cursor: pointer; transition: background .15s; }
+  .drop.over { background: color-mix(in srgb, var(--accent-2) 18%, var(--soft)); }
+  .drop strong { color: var(--accent); font-size: 1.05rem; }
+  .drop p { margin: 4px 0 0; color: var(--sub); font-size: .88rem; }
+  .drop .types { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+  .drop .types span { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; font-size: .8rem; }
+  .pc { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .note.warn { color: var(--ng); }
+  .status { margin: 8px 0 0; font-size: .9rem; color: var(--sub); min-height: 1.2em; }
+  .status.err { color: var(--ng); }
+  button, .btn { font: inherit; font-weight: bold; border-radius: 8px; padding: 7px 14px; cursor: pointer;
+                 border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+  button.link { border: none; background: none; color: var(--accent-2); padding: 4px 6px; font-weight: normal; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-2) 55%, transparent); outline-offset: 1px; }
+  .row-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .tablewrap { overflow-x: auto; margin: 0 -4px; }
+  table { width: 100%; border-collapse: collapse; font-size: .93rem; }
+  th, td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  th { color: var(--sub); font-weight: bold; font-size: .82rem; white-space: nowrap; }
+  td.r, th.r { text-align: right; white-space: nowrap; }
+  input[type=text], input[type=number], select { font: inherit; color: var(--text); background: var(--input);
+          border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+  input[type=number] { width: 4.8em; text-align: right; }
+  input.name { width: 100%; min-width: 9em; }
+  .namecell { display: flex; align-items: center; gap: 6px; min-width: 10em; }
+  .sw { flex: none; display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
+  .note { font-size: .78rem; color: var(--muted); }
+  .empty { color: var(--sub); text-align: center; padding: 18px 0; }
+  .icon-btn { border: none; background: none; padding: 2px 5px; color: var(--sub); font-weight: normal; }
+  .icon-btn:hover { color: var(--text); }
+  .icon-btn.del:hover { color: var(--ng); }
+  .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px 18px; }
+  .settings label, .field { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .93rem; }
+  .field .ttl { font-weight: bold; width: 100%; font-size: .85rem; color: var(--sub); }
+  details.more { margin-top: 12px; }
+  details.more summary { cursor: pointer; color: var(--accent-2); font-weight: bold; font-size: .93rem; }
+  /* 結果 */
+  .result { position: sticky; top: 12px; }
+  .big { font-size: 3rem; font-weight: bold; line-height: 1.1; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .big small { font-size: 1.2rem; margin-left: 4px; }
+  .sub { color: var(--sub); margin: 4px 0 12px; font-size: .93rem; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: .93rem; margin: 0 0 12px; }
+  .kv dt { color: var(--sub); } .kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { position: relative; margin: 6px 0 4px; }
+  .bar svg { display: block; width: 100%; height: 54px; overflow: visible; }
+  .axis { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); }
+  .verdict { border-radius: 10px; padding: 10px 12px; margin: 12px 0 0; font-size: .93rem; }
+  .verdict.ok { background: var(--ok-bg); color: var(--ok); }
+  .verdict.ng { background: var(--ng-bg); color: var(--ng); }
+  .verdict.info { background: var(--soft); color: var(--text); }
+  .verdict b { font-size: 1rem; }
+  .verdict ol { margin: 6px 0 0; padding-left: 1.4em; color: var(--text); }
+  .tip { position: fixed; pointer-events: none; background: var(--card); color: var(--text); border: 1px solid var(--line);
+         border-radius: 8px; padding: 6px 10px; font-size: .85rem; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 10; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .copied { color: var(--ok); font-size: .88rem; align-self: center; }
+  .help { background: var(--warn-bg); border-left: 4px solid var(--warn-line); border-radius: 6px; padding: 10px 14px; font-size: .9rem; }
+  .help p { margin: 2px 0; }
+  footer { margin-top: 8px; color: var(--sub); font-size: .85rem; }
+  footer a { color: var(--accent-2); }
+  @media (max-width: 480px) { h1 { font-size: 1.4rem; } .big { font-size: 2.5rem; } }
+  @media screen and (max-width: 700px) {
+    .tablewrap { overflow: visible; margin: 0; }
+    #rows, #rows tr, #rows td { display: block; }
+    thead { display: none; }
+    #rows tr[data-id] { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    #rows td { border: none; padding: 0; text-align: left; }
+    #rows td, .namecell { min-width: 0; }
+    .pc { flex-wrap: wrap; }
+    #rows td:first-child, #rows td.act { grid-column: 1 / -1; }
+    #rows td[data-label]::before { content: attr(data-label); display: block; font-size: .78rem; color: var(--sub); font-weight: bold; }
+    #rows td.act { text-align: right; }
+  }
+  @media print {
+    body { background: #fff; color: #000; }
+    .drop, .row-btns, .actions, .icon-btn, details.more, .help, footer, .status, .hide-print { display: none !important; }
+    .layout { grid-template-columns: 1fr; }
+    .card { border-color: #999; break-inside: avoid; }
+    .result { position: static; }
+    input, select { border: none; background: none; padding: 0; appearance: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>報告書の厚さ計算</h1>
+  <p class="lead">印刷する前に、報告書全体の厚さ（mm）と、入るファイルの大きさがわかります。用紙 10 枚で <b>A4 は 1 mm</b>、Z 折りする <b>A3 は 3 mm</b> で計算します。</p>
+
+  <div class="layout">
+    <div>
+      <section class="card">
+        <h2><span class="num">1</span>資料を入れる</h2>
+        <p class="hint"><b>Word・PDF・DocuWorks</b> を入れると、ページ数と A3 のページを自動で数えます。ページ数がわかっていれば「手で追加」でも OK です。</p>
+        <div class="drop" id="drop" tabindex="0" role="button" aria-label="ファイルを選ぶ">
+          <strong>ここに Word・PDF・DocuWorks をドラッグ</strong>
+          <p>または ここを押してファイルを選ぶ（いくつでも一度に入れられます）</p>
+          <p class="types"><span>Word（.docx .doc）</span><span>PDF（.pdf）</span><span>DocuWorks（.xdw）</span></p>
+        </div>
+        <input type="file" id="file" accept=".pdf,.docx,.docm,.doc,.xdw,application/pdf" multiple hidden>
+        <p class="status" id="status" aria-live="polite"></p>
+        <div class="row-btns">
+          <button type="button" id="addManual">＋ 手で追加</button>
+          <button type="button" id="clearAll">全部消す</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">2</span>資料の一覧</h2>
+        <p class="hint">A4・A3 それぞれ「両面／片面」を選べます（A4 両面・A4 片面・A3 片面・A3 両面）。ページ数もここで直せます。上から順にとじる順番です。</p>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>資料の名前</th>
+                <th>A4（ページ・印刷）</th>
+                <th>A3 Z折り（ページ・印刷）</th>
+                <th class="r">用紙</th>
+                <th class="r">厚さ</th>
+                <th class="hide-print"></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">3</span>表紙・中仕切り・ファイル</h2>
+        <div class="settings">
+          <div class="field">
+            <span class="ttl">表紙・裏表紙（厚紙）</span>
+            <input type="number" id="coverCount" min="0" step="1"> 枚 ×
+            <input type="number" id="coverMm" min="0" step="0.05"> mm
+          </div>
+          <div class="field">
+            <span class="ttl">中仕切り（インデックス）</span>
+            <input type="number" id="tabCount" min="0" step="1"> 枚 ×
+            <input type="number" id="tabMm" min="0" step="0.05"> mm
+            <button type="button" class="link" id="tabAuto">資料の数にする</button>
+          </div>
+          <div class="field">
+            <span class="ttl">入れるファイルのとじ厚</span>
+            <select id="fileSize"></select>
+            <span id="fileCustomWrap" hidden><input type="number" id="fileCustom" min="1" step="1"> mm</span>
+          </div>
+          <div class="field">
+            <span class="ttl">ファイルの余裕</span>
+            とじ厚の <input type="number" id="margin" min="0" max="50" step="5"> % は空けておく
+          </div>
+        </div>
+        <details class="more">
+          <summary>くわしい設定（用紙の厚さ・はじめの印刷のしかた）</summary>
+          <div class="settings" style="margin-top:10px">
+            <div class="field">
+              <span class="ttl">用紙 10 枚の厚さ</span>
+              A4 <input type="number" id="a4Mm10" min="0.1" step="0.1"> mm ・
+              A3（Z折り） <input type="number" id="a3Mm10" min="0.1" step="0.1"> mm
+            </div>
+            <div class="field">
+              <span class="ttl">新しく入れる資料の印刷</span>
+              A4 <select id="defA4Duplex"><option value="1">両面</option><option value="0">片面</option></select>
+              A3 <select id="defA3Duplex"><option value="1">両面</option><option value="0">片面</option></select>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <div class="help">
+        <p><b>計算のしかた：</b>両面印刷は 2 ページで用紙 1 枚、片面印刷は 1 ページで 1 枚。用紙 10 枚で A4 は 1 mm、A3 は Z 折りで 3 枚分重なるので 3 mm。A2 より大きい図面は、A4 の大きさに折ったときの重なりで数えます。</p>
+        <p><b>Word：</b>最後に Word で保存したときのページ数を読みます（A3 のページは「ページ設定」が A3 の節から数えます）。数字が違うときは一覧で直してください。</p>
+        <p>紙の種類やとじ具で実際の厚さは少し変わります。あくまで目安です。</p>
+      </div>
+    </div>
+
+    <aside class="result">
+      <section class="card" id="resultCard">
+        <h2>報告書の厚さ（目安）</h2>
+        <div class="big" id="total">0<small>mm</small></div>
+        <p class="sub" id="totalSub">資料を入れると計算します</p>
+        <div class="bar" id="barWrap">
+          <svg id="bar" role="img" aria-label="厚さの内訳"></svg>
+          <div class="axis"><span>0</span><span id="axisMax"></span></div>
+        </div>
+        <dl class="kv" id="kv"></dl>
+        <div id="verdict"></div>
+        <div class="actions">
+          <button type="button" class="primary" id="copy">結果をコピー</button>
+          <button type="button" id="print">印刷</button>
+          <span class="copied" id="copied" hidden>コピーしました</span>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <footer>
+    v<span id="ver">1.0.0</span> ・ 入れた PDF はこのパソコンの中だけで読み、どこにも送りません。 ・
+    <a href="https://yamamotowt08.github.io/">公開ツールの入口</a>
+  </footer>
+</main>
+<div class="tip" id="tip"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+(() => {
+  'use strict';
+  const STORE = 'atsusa-keisan-tool-v2';
+  const FILE_SIZES = [10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100];
+  const SERIES = 8;
+
+  const $ = id => document.getElementById(id);
+  const defaults = {
+    rows: [],
+    a4Mm10: 1, a3Mm10: 3, defA4Duplex: true, defA3Duplex: false,
+    coverCount: 0, coverMm: 0.3, tabCount: 0, tabMm: 0.2,
+    fileSize: '', fileCustom: 50, margin: 10, nextId: 1, nextColor: 0
+  };
+  let st = load();
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE) || 'null');
+      if (s && Array.isArray(s.rows)) return Object.assign({}, defaults, s);
+    } catch (e) { /* 保存できない環境でもそのまま使う */ }
+    return JSON.parse(JSON.stringify(defaults));
+  }
+  function save() {
+    try { localStorage.setItem(STORE, JSON.stringify(st)); } catch (e) { /* 無視 */ }
+  }
+
+  // ---------- 計算 ----------
+  const n = v => { const x = Number(v); return isFinite(x) && x > 0 ? x : 0; };
+  const int = v => Math.floor(n(v));
+  const a4Mm = () => (n(st.a4Mm10) || 1) / 10;   // A4 用紙 1 枚の厚さ
+  const a3Mm = () => (n(st.a3Mm10) || 3) / 10;   // A3（Z折り）用紙 1 枚の厚さ
+
+  function calcRow(r) {
+    const a4 = int(r.a4), a3 = int(r.a3), bigPages = int(r.bigPages);
+    const a4Sheets = r.a4Duplex ? Math.ceil(a4 / 2) : a4;
+    const a3Sheets = r.a3Duplex ? Math.ceil(a3 / 2) : a3;
+    const mm = a4Sheets * a4Mm() + a3Sheets * a3Mm() + int(r.bigLayers) * a4Mm();
+    return { pages: a4 + a3 + bigPages, sheets: a4Sheets + a3Sheets + bigPages, a4Sheets, a3Sheets, mm };
+  }
+
+  function calcAll() {
+    const rows = st.rows.map(r => Object.assign({ r }, calcRow(r)));
+    const docMm = rows.reduce((s, x) => s + x.mm, 0);
+    const coverMm = int(st.coverCount) * n(st.coverMm);
+    const tabMm = int(st.tabCount) * n(st.tabMm);
+    return {
+      rows, docMm, coverMm, tabMm,
+      total: docMm + coverMm + tabMm,
+      sheets: rows.reduce((s, x) => s + x.sheets, 0),
+      a4Sheets: rows.reduce((s, x) => s + x.a4Sheets, 0),
+      a3Sheets: rows.reduce((s, x) => s + x.a3Sheets, 0),
+      pages: rows.reduce((s, x) => s + x.pages, 0)
+    };
+  }
+
+  function capacity() {
+    if (st.fileSize === '') return 0;
+    if (st.fileSize === 'custom') return n(st.fileCustom);
+    return n(st.fileSize);
+  }
+  const usable = cap => cap * (1 - Math.min(50, n(st.margin)) / 100);
+
+  // 一番小さい合うファイル
+  function suggestSize(total) {
+    for (const s of FILE_SIZES) if (usable(s) >= total) return s;
+    return 0;
+  }
+
+  // 分冊案（とじる順番のまま、上から詰めていく）
+  function splitVolumes(res, limit) {
+    const vols = [];
+    let cur = null;
+    const fixedPerVol = int(st.coverCount) * n(st.coverMm); // 表紙は各冊につく
+    const tabEach = n(st.tabMm);
+    let tabsLeft = int(st.tabCount);
+    if (limit - fixedPerVol <= 0) return null;
+    const newVol = () => { cur = { mm: fixedPerVol, parts: [] }; vols.push(cur); };
+    newVol();
+    res.rows.forEach(x => {
+      let tab = 0;
+      if (tabsLeft > 0) { tab = tabEach; tabsLeft--; }
+      const need = x.mm + tab;
+      const whole = { name: x.r.name, from: 1, to: x.pages, all: true };
+      if (cur.mm + need <= limit) { cur.mm += need; cur.parts.push(whole); return; }
+      if (cur.parts.length && fixedPerVol + need <= limit) { newVol(); cur.mm += need; cur.parts.push(whole); return; }
+      // 1 冊に入らない資料はページで分ける（平均の厚さで目安を出す）
+      const perPage = x.pages ? x.mm / x.pages : 0;
+      let from = 1;
+      if (cur.parts.length && limit - cur.mm < limit * 0.15) newVol();
+      cur.mm += tab;
+      while (from <= x.pages) {
+        const fit = perPage > 0 ? Math.floor((limit - cur.mm) / perPage + 1e-9) : x.pages;
+        if (fit < 1) { newVol(); continue; }
+        const to = Math.min(x.pages, from + fit - 1);
+        cur.mm += (to - from + 1) * perPage;
+        cur.parts.push({ name: x.r.name, from, to, all: from === 1 && to === x.pages });
+        from = to + 1;
+        if (from <= x.pages) newVol();
+      }
+    });
+    return vols;
+  }
+
+  // ---------- 表示 ----------
+  const fmt = (v, d = 1) => v.toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const colorOf = r => (r.color < SERIES ? `var(--s${r.color + 1})` : 'var(--other)');
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const sideSel = (k, on, label) => `<select data-k="${k}" aria-label="${label}"><option value="1"${on ? ' selected' : ''}>両面</option><option value="0"${on ? '' : ' selected'}>片面</option></select>`;
+
+  function renderRows() {
+    const tb = $('rows');
+    if (!st.rows.length) {
+      tb.innerHTML = '<tr><td colspan="6" class="empty">まだ資料がありません。ファイルを入れるか「＋ 手で追加」を押してください。</td></tr>';
+      return;
+    }
+    tb.innerHTML = st.rows.map((r, i) => {
+      const notes = [];
+      if (r.file) notes.push(`<div class="note">${esc(r.file)}</div>`);
+      if (int(r.bigPages)) notes.push(`<div class="note">A2 以上 ${int(r.bigPages)} ページ（折って A4 ${int(r.bigLayers)} 枚分）</div>`);
+      if (r.warn) notes.push(`<div class="note warn">${esc(r.warn)}</div>`);
+      return `<tr data-id="${r.id}">
+        <td><div class="namecell"><span class="sw" style="background:${colorOf(r)}"></span><input class="name" type="text" data-k="name" value="${esc(r.name)}" aria-label="資料の名前"></div>${notes.join('')}</td>
+        <td data-label="A4（ページ・印刷）"><div class="pc"><input type="number" min="0" step="1" data-k="a4" value="${int(r.a4)}" aria-label="A4 ページ数">${sideSel('a4Duplex', r.a4Duplex, 'A4 の印刷')}</div></td>
+        <td data-label="A3 Z折り（ページ・印刷）"><div class="pc"><input type="number" min="0" step="1" data-k="a3" value="${int(r.a3)}" aria-label="A3 ページ数">${sideSel('a3Duplex', r.a3Duplex, 'A3 の印刷')}</div></td>
+        <td class="r" data-out="sheets" data-label="用紙"></td>
+        <td class="r" data-out="mm" data-label="厚さ"></td>
+        <td class="r act hide-print" style="white-space:nowrap">
+          <button type="button" class="icon-btn" data-act="up" title="上へ" aria-label="上へ"${i === 0 ? ' disabled' : ''}>▲</button><button type="button" class="icon-btn" data-act="down" title="下へ" aria-label="下へ"${i === st.rows.length - 1 ? ' disabled' : ''}>▼</button><button type="button" class="icon-btn del" data-act="del" title="消す" aria-label="消す">✕</button>
+        </td></tr>`;
+    }).join('');
+  }
+
+  function renderResult() {
+    const res = calcAll();
+    res.rows.forEach(x => {
+      const tr = document.querySelector(`tr[data-id="${x.r.id}"]`);
+      if (!tr) return;
+      tr.querySelector('[data-out="sheets"]').textContent = `${x.sheets.toLocaleString()} 枚`;
+      tr.querySelector('[data-out="mm"]').textContent = `${fmt(x.mm)} mm`;
+    });
+
+    $('total').innerHTML = `${fmt(res.total)}<small>mm</small>`;
+    $('totalSub').textContent = res.pages
+      ? `${res.pages.toLocaleString()} ページ ／ 用紙 ${res.sheets.toLocaleString()} 枚（A4 ${res.a4Sheets.toLocaleString()}・A3 ${res.a3Sheets.toLocaleString()}）`
+      : '資料を入れると計算します';
+
+    const kv = [];
+    kv.push(['資料（' + st.rows.length + ' 件）', fmt(res.docMm) + ' mm']);
+    if (res.coverMm) kv.push(['表紙・裏表紙', fmt(res.coverMm) + ' mm']);
+    if (res.tabMm) kv.push(['中仕切り', fmt(res.tabMm) + ' mm']);
+    $('kv').innerHTML = kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+
+    const cap = capacity();
+    drawBar(res, cap);
+    renderVerdict(res, cap);
+    return res;
+  }
+
+  function drawBar(res, cap) {
+    const svg = $('bar');
+    const W = svg.clientWidth || 320, H = 54, barY = 12, barH = 30, gap = 2;
+    const max = Math.max(res.total, cap, 1) * 1.08;
+    const scale = W / max;
+    const segs = res.rows.filter(x => x.mm > 0).map(x => ({ label: x.r.name || '（名前なし）', mm: x.mm, fill: colorOf(x.r), info: `${x.pages} ページ・用紙 ${x.sheets} 枚` }));
+    if (res.coverMm) segs.push({ label: '表紙・裏表紙', mm: res.coverMm, fill: 'var(--extra)', info: `${int(st.coverCount)} 枚` });
+    if (res.tabMm) segs.push({ label: '中仕切り', mm: res.tabMm, fill: 'var(--extra)', info: `${int(st.tabCount)} 枚` });
+    let x = 0, out = '';
+    segs.forEach((s, i) => {
+      const w = Math.max(1, s.mm * scale - (i < segs.length - 1 ? gap : 0));
+      const rx = (i === 0 || i === segs.length - 1) ? 4 : 0;
+      out += `<rect x="${x}" y="${barY}" width="${w}" height="${barH}" rx="${rx}" fill="${s.fill}" data-i="${i}"></rect>`;
+      x += s.mm * scale;
+    });
+    if (!segs.length) out += `<rect x="0" y="${barY}" width="${W}" height="${barH}" rx="4" fill="var(--soft)"></rect>`;
+    if (cap) {
+      const cx = Math.min(W - 1, cap * scale);
+      const ux = usable(cap) * scale;
+      out += `<line x1="${ux}" x2="${ux}" y1="4" y2="${barY + barH + 6}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"></line>`;
+      out += `<line x1="${cx}" x2="${cx}" y1="2" y2="${barY + barH + 8}" stroke="var(--text)" stroke-width="2"></line>`;
+      out += `<text x="${cx}" y="0" dy="-2" text-anchor="${cx > W - 60 ? 'end' : 'middle'}" font-size="11" fill="var(--sub)">とじ厚 ${fmt(cap, 0)} mm</text>`;
+    }
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = out;
+    $('axisMax').textContent = fmt(max, 0) + ' mm';
+    svg._segs = segs;
+  }
+
+  const partText = p => (p.name || '（名前なし）') + (p.all ? '' : `（${p.from}〜${p.to} ページ）`);
+
+  function renderVerdict(res, cap) {
+    const v = $('verdict');
+    if (!res.total) { v.innerHTML = ''; return; }
+    if (!cap) {
+      const s = suggestSize(res.total);
+      v.innerHTML = s
+        ? `<div class="verdict info">とじ厚 <b>${s} mm</b> 以上のファイルに入ります（余裕 ${int(st.margin)}% を見た場合）。</div>`
+        : `<div class="verdict info">とじ厚 100 mm を超えます。ファイルのとじ厚を選ぶと分冊の案を出します。</div>`;
+      return;
+    }
+    const u = usable(cap);
+    if (res.total <= u) {
+      v.innerHTML = `<div class="verdict ok"><b>✓ 入ります</b><br>とじ厚 ${fmt(cap, 0)} mm のファイルに、あと約 ${fmt(cap - res.total)} mm（A4 用紙 約 ${Math.floor((cap - res.total) / a4Mm())} 枚）入ります。</div>`;
+      return;
+    }
+    if (res.total <= cap) {
+      v.innerHTML = `<div class="verdict info"><b>△ ぎりぎりです</b><br>とじ厚 ${fmt(cap, 0)} mm に入りますが、余裕（${int(st.margin)}%）がありません。ひとつ大きいファイルか分冊をおすすめします。</div>`;
+      return;
+    }
+    const vols = splitVolumes(res, u);
+    let html = `<div class="verdict ng"><b>✕ 入りません</b>（${fmt(res.total - cap)} mm オーバー）`;
+    if (vols) {
+      html += `<br>とじ厚 ${fmt(cap, 0)} mm なら <b>${vols.length} 冊</b>に分けると入ります（目安）。<ol>` +
+        vols.map(vol => `<li>${vol.parts.map(p => esc(partText(p))).join('、')} … 約 ${fmt(vol.mm)} mm</li>`).join('') + '</ol>';
+    }
+    const s = suggestSize(res.total);
+    if (s) html += `<div style="margin-top:6px;color:var(--text)">1 冊にするなら、とじ厚 ${s} mm 以上のファイル。</div>`;
+    v.innerHTML = html + '</div>';
+  }
+
+  function resultText() {
+    const res = calcAll();
+    const L = ['報告書の厚さ（目安）'];
+    res.rows.forEach(x => {
+      const r = x.r, parts = [];
+      if (int(r.a4)) parts.push(`A4 ${r.a4Duplex ? '両面' : '片面'} ${int(r.a4)} ページ`);
+      if (int(r.a3)) parts.push(`A3 ${r.a3Duplex ? '両面' : '片面'} ${int(r.a3)} ページ`);
+      if (int(r.bigPages)) parts.push(`A2 以上 ${int(r.bigPages)} ページ`);
+      L.push(`・${r.name || '（名前なし）'}：${parts.join('・') || '0 ページ'} → 用紙 ${x.sheets} 枚、${fmt(x.mm)} mm`);
+    });
+    if (res.coverMm) L.push(`・表紙・裏表紙：${int(st.coverCount)} 枚、${fmt(res.coverMm)} mm`);
+    if (res.tabMm) L.push(`・中仕切り：${int(st.tabCount)} 枚、${fmt(res.tabMm)} mm`);
+    L.push(`合計：${res.pages} ページ／用紙 ${res.sheets} 枚（A4 ${res.a4Sheets}・A3 ${res.a3Sheets}）→ 約 ${fmt(res.total)} mm`);
+    L.push(`（用紙 10 枚で A4 ${fmt(n(st.a4Mm10) || 1)} mm、A3 Z折り ${fmt(n(st.a3Mm10) || 3)} mm で計算）`);
+    const cap = capacity();
+    if (cap) {
+      const u = usable(cap);
+      if (res.total <= cap) L.push(`とじ厚 ${fmt(cap, 0)} mm のファイル：${res.total <= u ? '入ります' : 'ぎりぎり入ります'}`);
+      else {
+        const vols = splitVolumes(res, u);
+        L.push(`とじ厚 ${fmt(cap, 0)} mm のファイル：入りません${vols ? `（${vols.length} 冊に分ける案）` : ''}`);
+        if (vols) vols.forEach((vol, i) => L.push(`  ${i + 1} 冊目：${vol.parts.map(partText).join('、')} 約 ${fmt(vol.mm)} mm`));
+      }
+    } else {
+      const s = suggestSize(res.total);
+      if (s) L.push(`入るファイル：とじ厚 ${s} mm 以上`);
+    }
+    return L.join('\n');
+  }
+
+  // ---------- 設定の欄 ----------
+  function initSettings() {
+    $('fileSize').innerHTML = '<option value="">選ばない（おすすめを出す）</option>' +
+      FILE_SIZES.map(s => `<option value="${s}">${s} mm</option>`).join('') + '<option value="custom">そのほか（入力）</option>';
+    const bind = (id, key, kind) => {
+      const el = $(id);
+      el.value = kind === 'bool' ? (st[key] ? '1' : '0') : st[key];
+      el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+        st[key] = kind === 'bool' ? el.value === '1' : el.value;
+        if (id === 'fileSize') $('fileCustomWrap').hidden = el.value !== 'custom';
+        save(); renderResult();
+      });
+    };
+    bind('coverCount', 'coverCount'); bind('coverMm', 'coverMm');
+    bind('tabCount', 'tabCount'); bind('tabMm', 'tabMm');
+    bind('fileSize', 'fileSize'); bind('fileCustom', 'fileCustom'); bind('margin', 'margin');
+    bind('a4Mm10', 'a4Mm10'); bind('a3Mm10', 'a3Mm10');
+    bind('defA4Duplex', 'defA4Duplex', 'bool'); bind('defA3Duplex', 'defA3Duplex', 'bool');
+    $('fileCustomWrap').hidden = st.fileSize !== 'custom';
+    $('tabAuto').addEventListener('click', () => { st.tabCount = st.rows.length; $('tabCount').value = st.tabCount; save(); renderResult(); });
+  }
+
+  // ---------- 一覧の操作 ----------
+  function addRow(r) {
+    st.rows.push(Object.assign({
+      id: st.nextId++, color: st.nextColor++, name: '', a4: 0, a3: 0, bigPages: 0, bigLayers: 0,
+      a4Duplex: st.defA4Duplex, a3Duplex: st.defA3Duplex, file: '', warn: ''
+    }, r));
+  }
+  $('rows').addEventListener('input', e => {
+    const k = e.target.dataset.k; if (!k) return;
+    const id = Number(e.target.closest('tr').dataset.id);
+    const r = st.rows.find(x => x.id === id); if (!r) return;
+    if (k === 'a4Duplex' || k === 'a3Duplex') r[k] = e.target.value === '1';
+    else r[k] = k === 'name' ? e.target.value : int(e.target.value);
+    save(); renderResult();
+  });
+  $('rows').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const id = Number(b.closest('tr').dataset.id);
+    const i = st.rows.findIndex(x => x.id === id); if (i < 0) return;
+    if (b.dataset.act === 'del') st.rows.splice(i, 1);
+    if (b.dataset.act === 'up' && i > 0) [st.rows[i - 1], st.rows[i]] = [st.rows[i], st.rows[i - 1]];
+    if (b.dataset.act === 'down' && i < st.rows.length - 1) [st.rows[i + 1], st.rows[i]] = [st.rows[i], st.rows[i + 1]];
+    save(); renderRows(); renderResult();
+  });
+  $('addManual').addEventListener('click', () => {
+    addRow({ name: `資料 ${st.rows.length + 1}` });
+    save(); renderRows(); renderResult();
+    const inp = $('rows').querySelector('tr:last-child input[data-k="a4"]');
+    if (inp) { inp.focus(); inp.select(); }
+  });
+  $('clearAll').addEventListener('click', () => {
+    if (st.rows.length && !confirm('一覧の資料を全部消します。よろしいですか？')) return;
+    st.rows = []; st.nextColor = 0; save(); renderRows(); renderResult(); setStatus('');
+  });
+
+  // ---------- ファイルの読み込み ----------
+  function setStatus(msg, err) { const s = $('status'); s.textContent = msg; s.classList.toggle('err', !!err); }
+
+  // 面積の比（A4 = 1）で用紙を分ける
+  function addPage(c, ratio) {
+    if (ratio < 1.4) c.a4++;              // A4・B5・レターなど
+    else if (ratio < 2.8) c.a3++;         // A3・B4
+    else { c.bigPages++; c.bigLayers += Math.max(4, Math.round(ratio)); } // A2 以上は A4 に折った重なりで数える
+  }
+  const newCount = () => ({ a4: 0, a3: 0, bigPages: 0, bigLayers: 0, warn: '' });
+
+  // PDF
+  async function readPdf(file) {
+    if (typeof pdfjsLib === 'undefined') throw new Error('PDF を読む部品を読み込めませんでした（インターネットにつながっているか確かめてください）');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const c = newCount();
+    for (let i = 1; i <= doc.numPages; i++) {
+      const p = await doc.getPage(i);
+      const [x0, y0, x1, y1] = p.view;
+      const u = p.userUnit || 1;
+      addPage(c, Math.abs((x1 - x0) * (y1 - y0)) * u * u / (595.28 * 841.89));
+      p.cleanup();
+      if (i % 20 === 0) setStatus(`「${file.name}」を読んでいます… ${i} / ${doc.numPages} ページ`);
+    }
+    doc.destroy();
+    return c;
+  }
+
+  // Word（.docx）：最後に Word で保存したときのページ数（docProps/app.xml）と、節ごとの用紙サイズ
+  async function readDocx(file) {
+    if (typeof JSZip === 'undefined') throw new Error('Word を読む部品を読み込めませんでした（インターネットにつながっているか確かめてください）');
+    const zip = await JSZip.loadAsync(file);
+    const app = zip.file('docProps/app.xml') ? await zip.file('docProps/app.xml').async('string') : '';
+    const m = app.match(/<Pages>(\d+)<\/Pages>/);
+    const saved = m ? Number(m[1]) : 0;
+    const docXml = zip.file('word/document.xml');
+    if (!docXml) throw new Error('Word の中身が見つかりません');
+    const xml = await docXml.async('string');
+    const hasRendered = xml.includes('<w:lastRenderedPageBreak');
+    const secs = [];
+    const re = /<w:sectPr\b[\s\S]*?<\/w:sectPr>/g;
+    let prev = 0, s;
+    while ((s = re.exec(xml))) {
+      const body = xml.slice(prev, s.index); prev = re.lastIndex;
+      const pg = (s[0].match(/<w:pgSz\b[^>]*>/) || [''])[0];
+      const w = Number((pg.match(/w:w="(\d+)"/) || [0, 11906])[1]);
+      const h = Number((pg.match(/w:h="(\d+)"/) || [0, 16838])[1]);
+      const type = (s[0].match(/<w:type w:val="(\w+)"/) || [0, 'nextPage'])[1];
+      const breaks = hasRendered
+        ? (body.match(/<w:lastRenderedPageBreak/g) || []).length
+        : (body.match(/<w:br\b[^>]*w:type="page"/g) || []).length + (body.match(/<w:pageBreakBefore(?![^>]*w:val="(0|false)")/g) || []).length;
+      const pages = breaks + (type === 'continuous' && secs.length ? 0 : 1);
+      secs.push({ ratio: (w * h) / (11906 * 16838), pages });
+    }
+    const estTotal = secs.reduce((a, x) => a + x.pages, 0);
+    const total = saved > 1 || estTotal <= 1 ? (saved || estTotal) : estTotal;
+    const c = splitByPaper(total, secs);
+    if (!saved || (!hasRendered && total > 1) || (saved === 1 && estTotal > 1)) c.warn = 'ページ数は目安です。Word で開いたときのページ数と違えば直してください。';
+    else if (c.mixed) c.warn = 'A4 と A3 が混ざっています。A3 のページ数を確かめてください。';
+    return c;
+  }
+
+  // Word の節（用紙サイズ・見積もったページ数）から、合計ページ数を A4・A3・A2 以上に振り分ける
+  function splitByPaper(total, secs) {
+    const c = newCount();
+    const est = { a4: 0, a3: 0, big: [] };
+    secs.forEach(x => {
+      if (x.ratio < 1.4) est.a4 += x.pages;
+      else if (x.ratio < 2.8) est.a3 += x.pages;
+      else for (let i = 0; i < x.pages; i++) est.big.push(x.ratio);
+    });
+    const estTotal = est.a4 + est.a3 + est.big.length;
+    if (!estTotal || !total) { c.a4 = total; return c; }
+    const k = total / estTotal;   // 見積もりと記録のページ数がちがうときは、割合で合わせる
+    const big = est.big.slice(0, Math.round(est.big.length * k));
+    big.forEach(r => addPage(c, r));
+    c.a3 = Math.min(est.a3 ? Math.max(1, Math.round(est.a3 * k)) : 0, total - c.bigPages);
+    c.a4 = Math.max(0, total - c.a3 - c.bigPages);
+    c.mixed = (est.a3 || est.big.length) && est.a4;
+    return c;
+  }
+
+  // Word（.doc 旧形式）：ファイルの「概要」に記録されたページ数と、節ごとの用紙サイズ
+  async function readDoc(file) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const dv = new DataView(buf.buffer);
+    const sig = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    if (!sig.every((b, i) => buf[i] === b)) throw new Error('Word（.doc）として読めませんでした');
+    const secSize = 1 << dv.getUint16(0x1E, true), miniSize = 1 << dv.getUint16(0x20, true);
+    const u32 = o => dv.getUint32(o, true);
+    const secOff = s => (s + 1) * secSize;
+    const fatSecs = [];
+    for (let i = 0; i < 109; i++) { const v = u32(0x4C + i * 4); if (v < 0xFFFFFFFA) fatSecs.push(v); }
+    for (let d = u32(0x44), guard = 0; d < 0xFFFFFFFA && guard < 100000; guard++) {
+      const per = secSize / 4 - 1;
+      for (let i = 0; i < per; i++) { const v = u32(secOff(d) + i * 4); if (v < 0xFFFFFFFA) fatSecs.push(v); }
+      d = u32(secOff(d) + per * 4);
+    }
+    const fat = [];
+    fatSecs.forEach(s => { for (let i = 0; i < secSize / 4; i++) fat.push(u32(secOff(s) + i * 4)); });
+    const chain = (start, table) => {
+      const out = [];
+      for (let s = start; s < 0xFFFFFFFA && out.length <= table.length; s = table[s]) out.push(s);
+      return out;
+    };
+    const readChain = (start, size) => {
+      const out = new Uint8Array(size); let p = 0;
+      for (const s of chain(start, fat)) {
+        const take = Math.min(secSize, size - p); if (take <= 0) break;
+        out.set(buf.subarray(secOff(s), secOff(s) + take), p); p += take;
+      }
+      return out;
+    };
+    const dirSecs = chain(u32(0x30), fat);
+    const dir = new Uint8Array(dirSecs.length * secSize);
+    dirSecs.forEach((s, i) => dir.set(buf.subarray(secOff(s), secOff(s) + secSize), i * secSize));
+    const ddv = new DataView(dir.buffer);
+    const entries = [];
+    for (let o = 0; o + 128 <= dir.length; o += 128) {
+      const nl = ddv.getUint16(o + 0x40, true);
+      let name = '';
+      for (let i = 0; i + 2 < nl; i += 2) name += String.fromCharCode(ddv.getUint16(o + i, true));
+      entries.push({ name, start: ddv.getUint32(o + 0x74, true), size: ddv.getUint32(o + 0x78, true) });
+    }
+    let mini = null, minifat = null;
+    const getStream = name => {
+      const en = entries.find(e => e.name === name);
+      if (!en) return null;
+      if (en.size >= u32(0x38)) return readChain(en.start, en.size);
+      if (!mini) {
+        mini = readChain(entries[0].start, entries[0].size);
+        minifat = [];
+        chain(u32(0x3C), fat).forEach(s => { for (let i = 0; i < secSize / 4; i++) minifat.push(u32(secOff(s) + i * 4)); });
+      }
+      const out = new Uint8Array(en.size); let p = 0;
+      for (const s of chain(en.start, minifat)) {
+        const take = Math.min(miniSize, en.size - p); if (take <= 0) break;
+        out.set(mini.subarray(s * miniSize, s * miniSize + take), p); p += take;
+      }
+      return out;
+    };
+    const data = getStream('\u0005SummaryInformation');
+    if (!data) throw new Error('ページ数の記録がありません');
+    const pv = new DataView(data.buffer);
+    const secStart = pv.getUint32(0x2C, true);
+    const count = pv.getUint32(secStart + 4, true);
+    let pages = 0;
+    for (let i = 0; i < count; i++) {
+      const id = pv.getUint32(secStart + 8 + i * 8, true), off = pv.getUint32(secStart + 12 + i * 8, true);
+      if (id === 14) pages = pv.getInt32(secStart + off + 4, true); // PIDSI_PAGECOUNT
+    }
+    if (!(pages > 0)) throw new Error('ページ数の記録がありません');
+    let secs = null;
+    try { secs = docSections(getStream); } catch (e) { console.warn(e); }
+    if (!secs || !secs.length) {
+      const c = newCount();
+      c.a4 = pages;
+      c.warn = 'A3 のページを見分けられませんでした。A3 があれば数を直してください。';
+      return c;
+    }
+    const c = splitByPaper(pages, secs);
+    if (c.mixed) c.warn = 'A4 と A3 が混ざっています。古い Word（.doc）は A3 のページ数が目安なので、確かめてください。';
+    return c;
+  }
+
+  // .doc の節：用紙サイズ（SEPX の sprmSXaPage・sprmSYaPage）と、節の中の改ページの数
+  function docSections(getStream) {
+    const wd = getStream('WordDocument');
+    if (!wd) return null;
+    const wv = new DataView(wd.buffer, wd.byteOffset, wd.byteLength);
+    const flags = wv.getUint16(0x0A, true);
+    if (flags & 0x0100) return null;                       // パスワードつき
+    const tb = getStream(flags & 0x0200 ? '1Table' : '0Table');
+    if (!tb) return null;
+    const tv = new DataView(tb.buffer, tb.byteOffset, tb.byteLength);
+    let p = 32;
+    p += 2 + wv.getUint16(p, true) * 2;                    // fibRgW
+    p += 2 + wv.getUint16(p, true) * 4;                    // fibRgLw
+    p += 2;
+    const fcLcb = i => [wv.getUint32(p + i * 8, true), wv.getUint32(p + i * 8 + 4, true)];
+    // 本文の文字（ピース表）
+    const [fcClx, lcbClx] = fcLcb(33);
+    let q = fcClx;
+    while (tb[q] === 1) q += 3 + tv.getUint16(q + 1, true);
+    if (tb[q] !== 2) return null;
+    const lcbPcd = tv.getUint32(q + 1, true), pcd = q + 5, np = (lcbPcd - 4) / 12;
+    const pieces = [];
+    for (let i = 0; i < np; i++) {
+      const cp0 = tv.getUint32(pcd + i * 4, true), cp1 = tv.getUint32(pcd + (i + 1) * 4, true);
+      let fc = tv.getUint32(pcd + (np + 1) * 4 + i * 8 + 2, true);
+      const comp = (fc & 0x40000000) !== 0; fc &= 0x3FFFFFFF;
+      pieces.push({ cp0, cp1, fc: comp ? fc / 2 : fc, w: comp ? 1 : 2 });
+    }
+    const formFeeds = [];                                  // 改ページ・節区切り（0x0C）の位置
+    pieces.forEach(pc => {
+      for (let cp = pc.cp0; cp < pc.cp1; cp++) {
+        const o = pc.fc + (cp - pc.cp0) * pc.w;
+        if (o < wd.length && wd[o] === 0x0C && (pc.w === 1 || wd[o + 1] === 0)) formFeeds.push(cp);
+      }
+    });
+    // 節の表
+    const [fcSed, lcbSed] = fcLcb(6);
+    const ns = (lcbSed - 4) / 16;
+    if (!(ns >= 1) || ns !== Math.floor(ns)) return null;
+    const secs = [];
+    for (let i = 0; i < ns; i++) {
+      const cp0 = tv.getUint32(fcSed + i * 4, true), cp1 = tv.getUint32(fcSed + (i + 1) * 4, true);
+      const fcSepx = tv.getInt32(fcSed + (ns + 1) * 4 + i * 12 + 2, true);
+      let w = 11906, h = 16838;
+      if (fcSepx !== -1 && fcSepx + 2 <= wd.length) {
+        const cb = wv.getUint16(fcSepx, true);
+        for (let g = fcSepx + 2, e = fcSepx + 2 + cb; g + 2 <= e;) {
+          const sprm = wv.getUint16(g, true); g += 2;
+          const spra = sprm >> 13;
+          const len = spra === 6 ? wd[g] + 1 : [1, 1, 2, 4, 2, 2, 0, 3][spra];
+          if (sprm === 0xB01F) w = wv.getUint16(g, true);
+          if (sprm === 0xB020) h = wv.getUint16(g, true);
+          g += len;
+        }
+      }
+      const breaks = formFeeds.filter(cp => cp >= cp0 && cp < cp1 - 1).length;
+      secs.push({ ratio: (w * h) / (11906 * 16838), pages: 1 + breaks });
+    }
+    return secs;
+  }
+
+  // DocuWorks（.xdw）：ページごとの用紙サイズ（0.01 mm 単位）を読む
+  async function readXdw(file) {
+    const read = async (off, len) => new Uint8Array(await file.slice(off, Math.min(file.size, off + len)).arrayBuffer());
+    const tlv = (b, i) => {
+      if (i + 2 > b.length) return null;
+      const t = b[i++]; let num = t & 31;
+      if (num === 31) { num = 0; let x; do { if (i >= b.length) return null; x = b[i++]; num = num * 128 + (x & 127); } while (x & 128); }
+      if (i >= b.length) return null;
+      let len = b[i++];
+      if (len & 128) {
+        const k = len & 127; if (k > 4 || i + k > b.length) return null;
+        len = 0; for (let j = 0; j < k; j++) len = len * 256 + b[i++];
+      }
+      return { cls: t >> 6, num, len, body: i };
+    };
+    const head = await read(0, 64);
+    const h0 = tlv(head, 0);
+    if (!h0 || head[0] !== 0x60) throw new Error('DocuWorks 文書（.xdw）として読めませんでした');
+    const h1 = tlv(head, h0.body + h0.len);
+    if (!h1) throw new Error('DocuWorks 文書（.xdw）として読めませんでした');
+    const end = Math.min(file.size, h1.body + h1.len);
+    const objs = new Map();
+    let index = null;
+    for (let k = h1.body, cnt = 0; k < end; cnt++) {
+      const b = await read(k, 160);
+      const t = tlv(b, 0);
+      if (!t || k + t.body + t.len > file.size) break;
+      objs.set(k, { num: t.num, b, body: t.body });
+      if (t.num === 5 || t.num === 8) {             // 目次（いま使っている部品の位置）
+        const ib = await read(k + t.body, t.len);
+        for (let p = 0, f; p < ib.length && (f = tlv(ib, p)); p = f.body + f.len) {
+          if (f.num === 1) { index = []; for (let q = f.body; q + 4 <= f.body + f.len; q += 4) index.push((ib[q] | ib[q + 1] << 8 | ib[q + 2] << 16 | ib[q + 3] << 24) >>> 0); }
+        }
+      }
+      k += t.body + t.len;
+      if (cnt % 200 === 199) setStatus(`「${file.name}」を読んでいます…`);
+    }
+    const live = index || [...objs.keys()];
+    const pages = [], contents = [];
+    for (const o of live) {
+      const ob = objs.get(o);
+      if (!ob || ob.num !== 4) continue;
+      const b = ob.b;
+      const idT = tlv(b, ob.body); if (!idT) continue;
+      const dT = tlv(b, idT.body + idT.len); if (!dT || b[dT.body] !== 0x80) continue;
+      const f = {};
+      for (let p = dT.body, g, i = 0; i < 12 && (g = tlv(b, p)) && g.len <= 6 && g.body + g.len <= b.length; i++, p = g.body + g.len) {
+        let v = 0; for (let j = 0; j < g.len; j++) v = v * 256 + b[g.body + j]; f[g.num] = v;
+      }
+      if (!f[4] || !f[5]) continue;
+      if (f[0] === 7) pages.push([f[4], f[5]]);
+      else if (f[0] === 4) contents.push([f[4], f[5]]);
+    }
+    // ページの部品が見つからないときは、用紙の大きさの部品で数える
+    const list = pages.length ? pages : contents.filter(([w, h]) => Math.min(w, h) >= 14000);
+    if (!list.length) throw new Error('DocuWorks のページを見つけられませんでした');
+    const c = newCount();
+    list.forEach(([w, h]) => addPage(c, (w * h) / (21000 * 29700)));
+    return c;
+  }
+
+  const READERS = [
+    { re: /\.pdf$/i, fn: readPdf },
+    { re: /\.(docx|docm)$/i, fn: readDocx },
+    { re: /\.doc$/i, fn: readDoc },
+    { re: /\.xdw$/i, fn: readXdw }
+  ];
+
+  async function handleFiles(files) {
+    const all = [...files];
+    const list = all.filter(f => READERS.some(r => r.re.test(f.name)));
+    const skipped = all.filter(f => !list.includes(f)).map(f => f.name);
+    if (!list.length) {
+      setStatus('Word（.docx .doc）・PDF・DocuWorks（.xdw）を選んでください。' + (skipped.some(n => /\.xbd$/i.test(n)) ? 'DocuWorks のバインダー（.xbd）は、文書（.xdw）にしてから入れてください。' : ''), true);
+      return;
+    }
+    list.sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true }));
+    let ok = 0; const bad = [];
+    for (const f of list) {
+      setStatus(`「${f.name}」を読んでいます…`);
+      try {
+        const c = await READERS.find(r => r.re.test(f.name)).fn(f);
+        addRow(Object.assign({ name: f.name.replace(/\.(pdf|docx|docm|doc|xdw)$/i, ''), file: f.name }, c));
+        ok++; save(); renderRows(); renderResult();
+      } catch (e) {
+        console.error(e); bad.push(`${f.name}（${e.message || '読めません'}）`);
+      }
+    }
+    let msg = `${ok} 件のファイルを読み込みました。`;
+    if (bad.length) msg += ` 読めなかったファイル：${bad.join('、')}`;
+    if (skipped.length) msg += ` 対象外のファイル ${skipped.length} 件は飛ばしました${skipped.some(n => /\.xbd$/i.test(n)) ? '（バインダー .xbd は文書 .xdw にしてから入れてください）' : ''}。`;
+    setStatus(msg, bad.length > 0);
+  }
+
+  const drop = $('drop');
+  drop.addEventListener('click', () => $('file').click());
+  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
+  $('file').addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => handleFiles(e.dataTransfer.files));
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+
+  // ---------- グラフのヒント ----------
+  const tip = $('tip');
+  $('bar').addEventListener('mousemove', e => {
+    const i = e.target.dataset && e.target.dataset.i;
+    const segs = $('bar')._segs || [];
+    if (i === undefined || !segs[i]) { tip.style.display = 'none'; return; }
+    const s = segs[i];
+    tip.innerHTML = `<b>${esc(s.label)}</b><br>${fmt(s.mm)} mm（${s.info}）`;
+    tip.style.display = 'block';
+    tip.style.left = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top = (e.clientY + 14) + 'px';
+  });
+  $('bar').addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+
+  // ---------- コピー・印刷 ----------
+  $('copy').addEventListener('click', async () => {
+    const text = resultText();
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+      ta.select(); document.execCommand('copy'); ta.remove();
+    }
+    $('copied').hidden = false; setTimeout(() => { $('copied').hidden = true; }, 2000);
+  });
+  $('print').addEventListener('click', () => window.print());
+  window.addEventListener('resize', () => renderResult());
+
+  initSettings();
+  renderRows();
+  renderResult();
+})();
+</script>
+</body>
+</html>
