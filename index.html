@@ -92,6 +92,20 @@
   .verdict.ng { background: var(--ng-bg); color: var(--ng); }
   .verdict.info { background: var(--soft); color: var(--text); }
   .verdict b { font-size: 1rem; }
+  /* 印刷前チェック */
+  .chk-file { border-top: 1px solid var(--line); padding: 10px 0; }
+  .chk-file:first-child { border-top: none; padding-top: 0; }
+  .chk-head { display: flex; align-items: center; gap: 6px; font-weight: bold; flex-wrap: wrap; }
+  .chk-ok { color: var(--ok); font-size: .9rem; }
+  .chk-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+  .chk-list li { display: flex; gap: 8px; align-items: baseline; font-size: .9rem; }
+  .tag { flex: none; display: inline-block; font-size: .75rem; font-weight: bold; border-radius: 4px; padding: 0 6px; white-space: nowrap; }
+  .tag-ng { background: var(--ng-bg); color: var(--ng); }
+  .tag-info { background: var(--soft); color: var(--accent); }
+  .tag-none { background: var(--soft); color: var(--muted); }
+  .sumlink { display: block; width: 100%; text-align: left; margin-top: 8px; font-weight: normal; border-radius: 10px; padding: 10px 12px; }
+  .sumlink.ng { background: var(--ng-bg); color: var(--ng); border-color: transparent; }
+  .sumlink.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
   .verdict ol { margin: 6px 0 0; padding-left: 1.4em; color: var(--text); }
   .tip { position: fixed; pointer-events: none; background: var(--card); color: var(--text); border: 1px solid var(--line);
          border-radius: 8px; padding: 6px 10px; font-size: .85rem; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 10; }
@@ -168,6 +182,12 @@
         </div>
       </section>
 
+      <section class="card" id="checkCard">
+        <h2><span class="num">3</span>印刷前チェック</h2>
+        <p class="hint">入れたファイルを 1 ページずつ調べて、印刷する前に気になる所を出します。<span class="tag tag-ng">要確認</span> はまちがいの可能性が高いもの、<span class="tag tag-info">お知らせ</span> はわざとなら問題ないものです。</p>
+        <div id="checks"></div>
+      </section>
+
       <div class="help">
         <p><b>計算のしかた：</b>両面印刷は 2 ページで用紙 1 枚、片面印刷は 1 ページで 1 枚。用紙 10 枚で A4 は 1 mm、A3 は Z 折りで 3 枚分重なるので 3 mm。A2 より大きい図面は、A4 の大きさに折ったときの重なりで数えます。</p>
         <p class="only-web"><b>Word：</b>最後に Word で保存したときのページ数を読みます（A3 のページは「ページ設定」が A3 の節から数えます）。数字が違うときは一覧で直してください。</p>
@@ -186,6 +206,7 @@
         </div>
         <dl class="kv" id="kv"></dl>
         <div id="verdict"></div>
+        <div id="checkSum"></div>
         <div class="actions">
           <button type="button" class="primary" id="copy">結果をコピー</button>
           <button type="button" id="print">印刷</button>
@@ -196,7 +217,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.2.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。 ・
+    v<span id="ver">1.3.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。 ・
     <a href="https://yamamotowt08.github.io/">公開ツールの入口</a>
   </footer>
 </main>
@@ -239,7 +260,8 @@
 
   function calcRow(r) {
     const a4 = int(r.a4), a3 = int(r.a3), bigPages = int(r.bigPages);
-    const a4Sheets = r.a4Duplex ? Math.ceil(a4 / 2) : a4;
+    const runs = Array.isArray(r.a4Runs) && r.a4Runs.reduce((s, x) => s + x, 0) === a4 ? r.a4Runs : [a4];
+    const a4Sheets = r.a4Duplex ? runs.reduce((s, x) => s + Math.ceil(x / 2), 0) : a4;
     const a3Sheets = r.a3Duplex ? Math.ceil(a3 / 2) : a3;
     const mm = a4Sheets * A4_MM + a3Sheets * A3_MM + int(r.bigLayers) * A4_MM;
     return { pages: a4 + a3 + bigPages, sheets: a4Sheets + a3Sheets + bigPages, a4Sheets, a3Sheets, mm };
@@ -310,6 +332,7 @@
 
     drawBar(res);
     renderVerdict(res);
+    renderChecks();
     return res;
   }
 
@@ -342,6 +365,42 @@
       : `<div class="verdict info">とじ厚 100 mm を超えます。分冊にしてください。</div>`;
   }
 
+  // 資料ごとのチェックの結果（両面印刷で裏が白紙になる所は、いまの印刷の設定で出す）
+  function checksOf(r) {
+    const list = (r.checks || []).slice();
+    if (r.a4Duplex && r.breaks && r.breaks.length && int(r.a3) + int(r.bigPages) > 0)
+      list.push({ lv: 'info', t: `両面印刷で裏が白紙になる所：${pagesText(r.breaks, true)}（次のページが A3 のため）。用紙は ${r.breaks.length} 枚ふえます（計算に入れてあります）。` });
+    const order = { ng: 0, info: 1, none: 2 };   // 要確認を先に
+    return list.sort((a, b) => order[a.lv] - order[b.lv]);
+  }
+
+  function renderChecks() {
+    const box = $('checks'), sum = $('checkSum');
+    const rows = st.rows.filter(r => r.file);
+    if (!rows.length) {
+      box.innerHTML = '<p class="empty">ファイルを入れると、ここに結果が出ます。</p>';
+      sum.innerHTML = '';
+      return;
+    }
+    let ng = 0, info = 0;
+    box.innerHTML = rows.map(r => {
+      const list = checksOf(r);
+      ng += list.filter(x => x.lv === 'ng').length;
+      info += list.filter(x => x.lv === 'info').length;
+      const lv = { ng: ['tag-ng', '要確認'], info: ['tag-info', 'お知らせ'], none: ['tag-none', '未チェック'] };
+      const body = list.length
+        ? `<ul class="chk-list">${list.map(x => `<li><span class="tag ${lv[x.lv][0]}">${lv[x.lv][1]}</span><span>${esc(x.t)}</span></li>`).join('')}</ul>`
+        : '<div class="chk-ok">✓ 気になる所はありません</div>';
+      return `<div class="chk-file"><div class="chk-head"><span class="sw" style="background:${colorOf(r)}"></span>${esc(r.name || r.file)}</div>${body}</div>`;
+    }).join('');
+    sum.innerHTML = ng
+      ? `<button type="button" class="sumlink ng" data-go="checkCard">⚠ 印刷前チェック：要確認 <b>${ng}</b> 件${info ? `・お知らせ ${info} 件` : ''}（見る）</button>`
+      : `<button type="button" class="sumlink ok" data-go="checkCard">✓ 印刷前チェック：要確認なし${info ? `（お知らせ ${info} 件）` : ''}</button>`;
+  }
+  $('checkSum').addEventListener('click', e => {
+    if (e.target.closest('[data-go]')) $('checkCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
   function resultText() {
     const res = calcAll();
     const L = ['報告書の厚さ（目安）'];
@@ -356,6 +415,9 @@
     L.push('（用紙 10 枚で A4 1 mm、A3 Z折り 3 mm で計算）');
     const s = suggestSize(res.total);
     if (s) L.push(`入るファイル：とじ厚 ${s} mm 以上`);
+    const ngs = st.rows.flatMap(r => checksOf(r).filter(x => x.lv === 'ng').map(x => `・${r.name || r.file}：${x.t}`));
+    if (st.rows.some(r => r.file)) L.push(ngs.length ? `印刷前チェック：要確認 ${ngs.length} 件` : '印刷前チェック：要確認なし');
+    ngs.forEach(t => L.push(t));
     return L.join('\n');
   }
 
@@ -416,16 +478,163 @@
     }
     const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
     const c = newCount();
+    c.pages = []; c.ordered = true; c.textChecked = true;
     for (let i = 1; i <= doc.numPages; i++) {
       const p = await doc.getPage(i);
-      const [x0, y0, x1, y1] = p.view;
       const u = p.userUnit || 1;
-      addPage(c, Math.abs((x1 - x0) * (y1 - y0)) * u * u / (595.28 * 841.89));
+      const vp = p.getViewport({ scale: 1 });                 // 回転も入れた見た目の大きさ（pt）
+      const w = vp.width * u * PT_MM, h = vp.height * u * PT_MM;
+      addPage(c, (w * h) / (210 * 297));
+      let items = [];
+      try { items = (await p.getTextContent()).items; } catch (e) { /* 文字が読めなくても続ける */ }
+      const hasText = items.some(it => it.str && it.str.trim());
+      c.pages.push({ w, h, num: hasText ? pageNumberOf(items, vp) : null, blank: hasText ? false : await isBlank(p) });
       p.cleanup();
-      if (i % 20 === 0) setStatus(`「${file.name}」を読んでいます… ${i} / ${doc.numPages} ページ`);
+      if (i % 20 === 0) setStatus(`「${file.name}」を調べています… ${i} / ${doc.numPages} ページ`);
     }
     doc.destroy();
     return c;
+  }
+
+  // ---------- 印刷前チェック ----------
+  const PT_MM = 25.4 / 72;
+  const half = s => s.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0))
+    .replace(/[‐－―ー–—−]/g, '-').replace(/[ｐＰ]/g, 'p').replace(/[　\s]+/g, ' ').trim();
+  // ページ番号の書き方（2-14・資料2-14・- 14 -・p.14・14/120・14 ページ・14）
+  const NUM_RE = [
+    [/^([^\d\s-]{0,6} ?\d{1,3}) ?- ?(\d{1,4})$/, m => ({ pre: m[1].replace(/ /g, ''), n: +m[2] })],
+    [/^- ?(\d{1,4}) ?-$/, m => ({ pre: '', n: +m[1] })],
+    [/^(?:p\.? ?)?(\d{1,4})$/i, m => ({ pre: '', n: +m[1] })],
+    [/^(\d{1,4}) ?\/ ?\d{1,4}$/, m => ({ pre: '', n: +m[1] })],
+    [/^(\d{1,4}) ?(?:ページ|頁)$/, m => ({ pre: '', n: +m[1] })]
+  ];
+  // ページの下のはし（なければ上のはし）に書かれた番号を探す
+  function pageNumberOf(items, vp) {
+    const H = vp.height, lines = new Map(), cands = [];
+    items.forEach(it => {
+      if (!it.str || !it.str.trim()) return;
+      const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]);
+      if (y < H * 0.88 && y > H * 0.1) return;
+      const key = Math.round(y / 4);
+      if (!lines.has(key)) lines.set(key, { y, parts: [] });
+      lines.get(key).parts.push({ x, s: it.str });
+      cands.push({ y, s: it.str });
+    });
+    lines.forEach(l => cands.push({ y: l.y, s: l.parts.sort((a, b) => a.x - b.x).map(q => q.s).join('') }));
+    const rank = y => (y > H / 2 ? H - y : 10000 + y);         // 下のはしに近いほど先
+    cands.sort((a, b) => rank(a.y) - rank(b.y));
+    for (const cd of cands) {
+      const t = half(cd.s), words = t.split(' ');
+      for (const tt of [t, words[words.length - 1], words[0]]) {
+        for (const [re, f] of NUM_RE) { const m = tt.match(re); if (m) return f(m); }
+      }
+    }
+    return null;
+  }
+  // 文字のないページは、小さく描いて白紙かどうかを見る
+  async function isBlank(p) {
+    try {
+      const vp = p.getViewport({ scale: 1 });
+      const v = p.getViewport({ scale: 80 / Math.max(vp.width, vp.height) });
+      const cv = document.createElement('canvas');
+      cv.width = Math.ceil(v.width); cv.height = Math.ceil(v.height);
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      await p.render({ canvasContext: ctx, viewport: v }).promise;
+      const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+      let ink = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] < 230 || d[i + 1] < 230 || d[i + 2] < 230) ink++;
+      return ink / (d.length / 4) < 0.002;
+    } catch (e) { return false; }
+  }
+  const near = (a, b) => Math.abs(a - b) <= 4;
+  function paperOf(w, h) {
+    const s = Math.min(w, h), l = Math.max(w, h);
+    for (const [name, a, b, std] of [['A4', 210, 297, 1], ['A3', 297, 420, 1], ['A2', 420, 594, 1], ['A1', 594, 841, 1], ['A0', 841, 1189, 1],
+      ['レター', 216, 279], ['リーガル', 216, 356], ['B5', 182, 257], ['B4', 257, 364], ['A5', 148, 210]]) {
+      if (near(s, a) && near(l, b)) return { name, std: !!std };
+    }
+    return { name: 'そのほか', std: false };
+  }
+  // ページの位置を「p.3、p.7〜9」のように書く（順番がわからないときは数だけ）
+  function pagesText(list, ordered) {
+    if (!ordered) return `${list.length} ページ`;
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      let j = i;
+      while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++;
+      out.push(j > i ? `p.${list[i]}〜${list[j]}` : `p.${list[i]}`);
+      i = j;
+    }
+    return out.length > 8 ? out.slice(0, 8).join('、') + ` ほか（全部で ${list.length} ページ）` : out.join('、');
+  }
+  const numLabel = x => (x.pre ? `${x.pre}-${x.n}` : `${x.n}`);
+
+  // 読み込んだページの情報から、気になる所を出す（両面にしたときの話は表示のときに足す）
+  function buildChecks(c, fileName) {
+    const items = [];
+    if (!c.pages || !c.pages.length) {
+      if (/\.(docx|docm|doc|rtf)$/i.test(fileName)) items.push({ lv: 'none', t: 'Word のファイルはページの中身を調べられません。PDF にして入れるか、アプリ版（EXE）を使うと調べられます。' });
+      return { items, breaks: [], runs: null };
+    }
+    const P = c.pages, ord = c.ordered;
+    // 1. 用紙の大きさ
+    const odd = new Map();
+    P.forEach((pg, i) => {
+      const k = paperOf(pg.w, pg.h);
+      if (k.std) return;
+      const key = `${k.name}（${Math.round(Math.min(pg.w, pg.h))}×${Math.round(Math.max(pg.w, pg.h))} mm）`;
+      if (!odd.has(key)) odd.set(key, []);
+      odd.get(key).push(i + 1);
+    });
+    odd.forEach((list, key) => items.push({ lv: 'ng', t: `A4・A3 以外の大きさ：${pagesText(list, ord)} が ${key}。印刷すると縮小・拡大されます。` }));
+    // 2. 向き（縦の A4 の中の横向き、横の A3 の中の縦向き）
+    const orient = (name, wantWide, label) => {
+      const idx = P.map((pg, i) => ({ i: i + 1, k: paperOf(pg.w, pg.h).name, wide: pg.w > pg.h })).filter(x => x.k === name);
+      const odd2 = idx.filter(x => x.wide !== wantWide).map(x => x.i);
+      if (odd2.length && odd2.length < idx.length / 2) items.push({ lv: 'info', t: `${label}：${pagesText(odd2, ord)}。とじる向き・印刷の向きを確かめてください。` });
+    };
+    orient('A4', false, '横向きの A4');
+    orient('A3', true, '縦向きの A3');
+    // 3. 白紙
+    const blanks = P.map((pg, i) => (pg.blank ? i + 1 : 0)).filter(Boolean);
+    if (blanks.length) items.push({ lv: 'info', t: `白紙のページ：${pagesText(blanks, ord)}。わざと入れた白紙なら問題ありません。` });
+    // 4. ページ番号
+    if (c.textChecked) {
+      const nums = P.map((pg, i) => (pg.num ? { i: i + 1, ...pg.num } : null)).filter(Boolean);
+      if (nums.length < 2) {
+        if (P.length >= 3) items.push({ lv: 'info', t: 'ページ番号が見つかりませんでした（番号を入れていない資料なら問題ありません）。' });
+      } else {
+        let found = 0;
+        for (let k = 1; k < nums.length && found < 10; k++) {
+          const a = nums[k - 1], b = nums[k];
+          if (a.pre !== b.pre) continue;                       // 章が変わった
+          const d = b.n - a.n;
+          if (d === 0) { items.push({ lv: 'ng', t: `番号の重複：p.${a.i} と p.${b.i} がどちらも「${numLabel(b)}」です。` }); found++; }
+          else if (d < 0) { items.push({ lv: 'ng', t: `番号の順番：p.${b.i} が「${numLabel(b)}」で、前のページ（p.${a.i}）の「${numLabel(a)}」より小さくなっています。` }); found++; }
+          else if (d > b.i - a.i) {
+            const miss = [];
+            for (let n = a.n + 1; n < b.n && miss.length < 3; n++) miss.push(numLabel({ pre: a.pre, n }));
+            items.push({ lv: 'ng', t: `番号の抜け：「${numLabel(a)}」（p.${a.i}）の次が「${numLabel(b)}」（p.${b.i}）です。「${miss.join('」「')}」${b.n - a.n - 1 > 3 ? 'など' : ''}が見当たりません。` });
+            found++;
+          }
+        }
+      }
+    } else if (/\.xd[wb]$/i.test(fileName)) {
+      items.push({ lv: 'none', t: 'DocuWorks は用紙の大きさと向きだけ調べました（ページ番号・白紙は調べられません）。' });
+    }
+    // 5. A4 と A3 の切れ目（両面印刷のときに裏が白紙になる所）と、A4 のまとまりの長さ
+    const breaks = [], runs = [];
+    if (ord) {
+      let run = 0;
+      P.forEach((pg, i) => {
+        const a4 = (pg.w * pg.h) / (210 * 297) < 1.4;
+        if (a4) { run++; return; }
+        if (run) { runs.push(run); if (run % 2) breaks.push(i); run = 0; }
+      });
+      if (run) runs.push(run);
+    }
+    return { items, breaks, runs };
   }
 
   // Word（.docx）：最後に Word で保存したときのページ数（docProps/app.xml）と、節ごとの用紙サイズ
@@ -684,6 +893,8 @@
     if (!list.length) throw new Error('DocuWorks のページを見つけられませんでした');
     const c = newCount();
     list.forEach(([w, h]) => addPage(c, (w * h) / (21000 * 29700)));
+    c.pages = list.map(([w, h]) => ({ w: w / 100, h: h / 100 }));
+    c.ordered = false;   // 部品の並びがページの順番とは限らない
     return c;
   }
 
@@ -719,6 +930,8 @@
     if (m.pages) {
       const c = newCount();
       m.pages.forEach(([w, h]) => addPage(c, (w * h) / (21000 * 29700)));
+      c.pages = m.pages.map(([w, h]) => ({ w: w / 100, h: h / 100 }));
+      c.ordered = true;
       return c;
     }
     const res = await fetch(m.url);
@@ -756,6 +969,9 @@
       setStatus(`「${f.name}」を読んでいます…`);
       try {
         const c = await readFile(f);
+        const ck = buildChecks(c, f.name);
+        c.checks = ck.items; c.breaks = ck.breaks; c.a4Runs = ck.runs;
+        delete c.pages; delete c.ordered; delete c.textChecked; delete c.mixed;
         addRow(Object.assign({ name: f.name.replace(/\.(pdf|docx|docm|doc|rtf|xdw|xbd)$/i, ''), file: f.name }, c));
         ok++; save(); renderRows(); renderResult();
       } catch (e) {
