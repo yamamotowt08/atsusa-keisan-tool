@@ -51,6 +51,9 @@
   .drop .types span { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; font-size: .8rem; }
   .pc { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
   .note.warn { color: var(--ng); }
+  .only-app { display: none; }
+  body.app .only-app { display: block; }
+  body.app .only-web { display: none; }
   .status { margin: 8px 0 0; font-size: .9rem; color: var(--sub); min-height: 1.2em; }
   .status.err { color: var(--ng); }
   button, .btn { font: inherit; font-weight: bold; border-radius: 8px; padding: 7px 14px; cursor: pointer;
@@ -137,12 +140,13 @@
       <section class="card">
         <h2><span class="num">1</span>資料を入れる</h2>
         <p class="hint"><b>Word・PDF・DocuWorks</b> を入れると、ページ数と A3 のページを自動で数えます。ページ数がわかっていれば「手で追加」でも OK です。</p>
+        <p class="hint only-app">アプリ版は、パソコンの Word・DocuWorks で開いて数えるので、A3 のページ数も正確です（Word は 1 ファイル数秒かかります）。DocuWorks のバインダー（.xbd）も入れられます。</p>
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="ファイルを選ぶ">
           <strong>ここに Word・PDF・DocuWorks をドラッグ</strong>
           <p>または ここを押してファイルを選ぶ（いくつでも一度に入れられます）</p>
           <p class="types"><span>Word（.docx .doc）</span><span>PDF（.pdf）</span><span>DocuWorks（.xdw）</span></p>
         </div>
-        <input type="file" id="file" accept=".pdf,.docx,.docm,.doc,.xdw,application/pdf" multiple hidden>
+        <input type="file" id="file" accept=".pdf,.docx,.docm,.doc,.rtf,.xdw,.xbd,application/pdf" multiple hidden>
         <p class="status" id="status" aria-live="polite"></p>
         <div class="row-btns">
           <button type="button" id="addManual">＋ 手で追加</button>
@@ -213,7 +217,7 @@
 
       <div class="help">
         <p><b>計算のしかた：</b>両面印刷は 2 ページで用紙 1 枚、片面印刷は 1 ページで 1 枚。用紙 10 枚で A4 は 1 mm、A3 は Z 折りで 3 枚分重なるので 3 mm。A2 より大きい図面は、A4 の大きさに折ったときの重なりで数えます。</p>
-        <p><b>Word：</b>最後に Word で保存したときのページ数を読みます（A3 のページは「ページ設定」が A3 の節から数えます）。数字が違うときは一覧で直してください。</p>
+        <p class="only-web"><b>Word：</b>最後に Word で保存したときのページ数を読みます（A3 のページは「ページ設定」が A3 の節から数えます）。数字が違うときは一覧で直してください。</p>
         <p>紙の種類やとじ具で実際の厚さは少し変わります。あくまで目安です。</p>
       </div>
     </div>
@@ -239,7 +243,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.0.0</span> ・ 入れた PDF はこのパソコンの中だけで読み、どこにも送りません。 ・
+    v<span id="ver">1.1.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。 ・
     <a href="https://yamamotowt08.github.io/">公開ツールの入口</a>
   </footer>
 </main>
@@ -247,6 +251,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script id="pdfWorkerSrc" type="text/plain" data-src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script>
 (() => {
   'use strict';
@@ -568,7 +573,12 @@
   // PDF
   async function readPdf(file) {
     if (typeof pdfjsLib === 'undefined') throw new Error('PDF を読む部品を読み込めませんでした（インターネットにつながっているか確かめてください）');
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+      // アプリ版では作業用の部品（worker）がページの中に入っているので、Blob にして動かす
+      const ws = $('pdfWorkerSrc');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = ws.textContent.trim()
+        ? URL.createObjectURL(new Blob([ws.textContent], { type: 'text/javascript' })) : ws.dataset.src;
+    }
     const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
     const c = newCount();
     for (let i = 1; i <= doc.numPages; i++) {
@@ -849,9 +859,57 @@
     { re: /\.xdw$/i, fn: readXdw }
   ];
 
+  // ---------- アプリ版（EXE）：パソコンの Word・DocuWorks で開いて正確に数える ----------
+  const APP = window.chrome && window.chrome.webview;
+  const APP_RE = /\.(docx|docm|doc|rtf|xdw|xbd)$/i;
+  const waiting = new Map();   // 頼んだ id → { resolve, reject }
+  document.body.classList.toggle('app', !!APP);
+  if (APP) {
+    APP.addEventListener('message', e => {
+      const m = e.data;
+      if (!m || m.type !== 'measured' || !waiting.has(m.id)) return;
+      const w = waiting.get(m.id);
+      waiting.delete(m.id);
+      if (m.error) w.reject(new Error(m.error)); else w.resolve(m);
+    });
+  }
+
+  // DocuWorks はページごとの大きさ（0.01 mm）が、Word は Word で作った PDF の場所が返ってくる
+  async function measureInApp(f) {
+    const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const m = await new Promise((resolve, reject) => {
+      waiting.set(id, { resolve, reject });
+      APP.postMessageWithAdditionalObjects(JSON.stringify({ type: 'measure', id }), [f]);
+    });
+    if (m.pages) {
+      const c = newCount();
+      m.pages.forEach(([w, h]) => addPage(c, (w * h) / (21000 * 29700)));
+      return c;
+    }
+    const res = await fetch(m.url);
+    if (!res.ok) throw new Error('Word で作った PDF を読めませんでした');
+    return readPdf(new File([await res.arrayBuffer()], f.name.replace(/\.[^.]+$/, '') + '.pdf', { type: 'application/pdf' }));
+  }
+
+  async function readFile(f) {
+    const reader = READERS.find(r => r.re.test(f.name));
+    if (!APP || !APP_RE.test(f.name)) return reader.fn(f);
+    const dw = /\.xd[wb]$/i.test(f.name);
+    setStatus(dw ? `「${f.name}」を DocuWorks で数えています…` : `「${f.name}」を Word で開いて数えています…（少し時間がかかります）`);
+    try {
+      return await measureInApp(f);
+    } catch (e) {
+      if (!reader) throw e;
+      // Word・DocuWorks が使えないときは、ブラウザ版と同じ読み方（目安）にする
+      const c = await reader.fn(f);
+      c.warn = `${dw ? 'DocuWorks' : 'Word'} で開けなかったので目安で数えました（${e.message}）` + (c.warn ? ' ' + c.warn : '');
+      return c;
+    }
+  }
+
   async function handleFiles(files) {
     const all = [...files];
-    const list = all.filter(f => READERS.some(r => r.re.test(f.name)));
+    const list = all.filter(f => READERS.some(r => r.re.test(f.name)) || (APP && APP_RE.test(f.name)));
     const skipped = all.filter(f => !list.includes(f)).map(f => f.name);
     if (!list.length) {
       setStatus('Word（.docx .doc）・PDF・DocuWorks（.xdw）を選んでください。' + (skipped.some(n => /\.xbd$/i.test(n)) ? 'DocuWorks のバインダー（.xbd）は、文書（.xdw）にしてから入れてください。' : ''), true);
@@ -862,8 +920,8 @@
     for (const f of list) {
       setStatus(`「${f.name}」を読んでいます…`);
       try {
-        const c = await READERS.find(r => r.re.test(f.name)).fn(f);
-        addRow(Object.assign({ name: f.name.replace(/\.(pdf|docx|docm|doc|xdw)$/i, ''), file: f.name }, c));
+        const c = await readFile(f);
+        addRow(Object.assign({ name: f.name.replace(/\.(pdf|docx|docm|doc|rtf|xdw|xbd)$/i, ''), file: f.name }, c));
         ok++; save(); renderRows(); renderResult();
       } catch (e) {
         console.error(e); bad.push(`${f.name}（${e.message || '読めません'}）`);

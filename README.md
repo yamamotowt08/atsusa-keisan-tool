@@ -11,8 +11,13 @@
 
 ## 使い方
 
-Google Chrome か Microsoft Edge で **https://yamamotowt08.github.io/atsusa-keisan-tool/** を開きます。インストールは要りません。
-ネットが使えないときは、[リリース](https://github.com/yamamotowt08/atsusa-keisan-tool/releases/latest) の `atsusa-keisan-tool.html` を保存して、ダブルクリックで開いても使えます。
+次の 2 つの形で使えます。どちらもインストールは要りません。
+
+- **アプリ版（EXE）**：[リリース](https://github.com/yamamotowt08/atsusa-keisan-tool/releases/latest) の `AtsusaKeisanTool.zip` を展開し、`報告書の厚さ計算ツール.exe` をダブルクリックします。
+  **パソコンの Word・DocuWorks で開いて数える**ので、A3 のページ数も正確です（Word は 1 ファイル数秒かかります）。DocuWorks のバインダー（.xbd）も入れられます。ネットがなくても動きます。
+  動かすには Microsoft Edge WebView2 ランタイム（Windows 10 / 11 にはふつう入っています）と .NET Framework 4.8 が要ります。
+- **HTML 版**：Google Chrome か Microsoft Edge で **https://yamamotowt08.github.io/atsusa-keisan-tool/** を開きます。
+  リリースの `atsusa-keisan-tool.html` を保存して、ダブルクリックで開いても使えます。
 
 1. Word・PDF・DocuWorks のファイルをツールにドラッグします（いくつでも一度に入れられます）
 2. 一覧で、A4・A3 それぞれの「両面／片面」とページ数を確かめます
@@ -20,7 +25,9 @@ Google Chrome か Microsoft Edge で **https://yamamotowt08.github.io/atsusa-kei
 
 ファイルはパソコンの中だけで読み、どこにも送りません。
 
-## ページ数の読み方
+## ページ数の読み方（HTML 版）
+
+アプリ版では、Word は Word で PDF にしてから、DocuWorks は DocuWorks の部品（xdwapi.dll）でページの大きさを読んで数えます。Word・DocuWorks が入っていないパソコンでは、下の HTML 版と同じ読み方になります。
 
 | ファイル | 読み方 |
 |---|---|
@@ -34,4 +41,11 @@ Word（.docx）と PDF の読み込みには、インターネットから部品
 
 ## 直すとき
 
-元は `src/報告書の厚さ計算ツール.html` です。直したら `index.html` にコピーして push し、リリースに `atsusa-keisan-tool.html` として付けます。
+元は `src/報告書の厚さ計算ツール.html`（部品は cdnjs から読み込む）です。直したら次のコマンドで、アプリ版（`dist/`）と公開ページ用の `index.html` を作り直します（.NET SDK が必要）。
+
+```
+python3 build_app.py
+```
+
+アプリ版の中のツールは、`vendor/` の部品（PDF.js 3.11.174・Apache-2.0、JSZip 3.10.1・MIT）を HTML の中に入れたものです。
+リリースには `dist/AtsusaKeisanTool.zip`（EXE）と `dist/atsusa-keisan-tool.html`（HTML 版）を付けます。

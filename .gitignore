@@ -3,3 +3,6 @@
 *.pdf
 *.xdw
 dist/
+app/bin/
+app/obj/
+app/tool.html
