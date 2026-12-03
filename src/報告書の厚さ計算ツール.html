@@ -11,7 +11,7 @@
     --accent: #1f4e79; --accent-2: #2e75b6; --soft: #eef3f9; --warn-bg: #fff4d6; --warn-line: #e0b84c;
     --ok: #1d7a3e; --ok-bg: #e6f4ea; --ng: #b42318; --ng-bg: #fdecea; --input: #ffffff;
     --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #4a3aa7; --s8: #e34948;
-    --other: #9aa5b1; --extra: #c3ccd5;
+    --other: #9aa5b1;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -19,7 +19,7 @@
       --accent: #8cb8e6; --accent-2: #5b9bd8; --soft: #222b36; --warn-bg: #2e2816; --warn-line: #a9862c;
       --ok: #6fcf8f; --ok-bg: #16301f; --ng: #ff8a80; --ng-bg: #3a1a18; --input: #12161c;
       --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
-      --other: #66717d; --extra: #46505b;
+      --other: #66717d;
     }
   }
   :root[data-theme="dark"] {
@@ -27,7 +27,7 @@
     --accent: #8cb8e6; --accent-2: #5b9bd8; --soft: #222b36; --warn-bg: #2e2816; --warn-line: #a9862c;
     --ok: #6fcf8f; --ok-bg: #16301f; --ng: #ff8a80; --ng-bg: #3a1a18; --input: #12161c;
     --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
-    --other: #66717d; --extra: #46505b;
+    --other: #66717d;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.7;
@@ -59,7 +59,6 @@
   button, .btn { font: inherit; font-weight: bold; border-radius: 8px; padding: 7px 14px; cursor: pointer;
                  border: 1px solid var(--line); background: var(--card); color: var(--text); }
   button.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
-  button.link { border: none; background: none; color: var(--accent-2); padding: 4px 6px; font-weight: normal; }
   button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-2) 55%, transparent); outline-offset: 1px; }
   .row-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .tablewrap { overflow-x: auto; margin: 0 -4px; }
@@ -78,11 +77,6 @@
   .icon-btn { border: none; background: none; padding: 2px 5px; color: var(--sub); font-weight: normal; }
   .icon-btn:hover { color: var(--text); }
   .icon-btn.del:hover { color: var(--ng); }
-  .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px 18px; }
-  .settings label, .field { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .93rem; }
-  .field .ttl { font-weight: bold; width: 100%; font-size: .85rem; color: var(--sub); }
-  details.more { margin-top: 12px; }
-  details.more summary { cursor: pointer; color: var(--accent-2); font-weight: bold; font-size: .93rem; }
   /* 結果 */
   .result { position: sticky; top: 12px; }
   .big { font-size: 3rem; font-weight: bold; line-height: 1.1; color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -122,7 +116,7 @@
   }
   @media print {
     body { background: #fff; color: #000; }
-    .drop, .row-btns, .actions, .icon-btn, details.more, .help, footer, .status, .hide-print { display: none !important; }
+    .drop, .row-btns, .actions, .icon-btn, .help, footer, .status, .hide-print { display: none !important; }
     .layout { grid-template-columns: 1fr; }
     .card { border-color: #999; break-inside: avoid; }
     .result { position: static; }
@@ -174,47 +168,6 @@
         </div>
       </section>
 
-      <section class="card">
-        <h2><span class="num">3</span>表紙・中仕切り・ファイル</h2>
-        <div class="settings">
-          <div class="field">
-            <span class="ttl">表紙・裏表紙（厚紙）</span>
-            <input type="number" id="coverCount" min="0" step="1"> 枚 ×
-            <input type="number" id="coverMm" min="0" step="0.05"> mm
-          </div>
-          <div class="field">
-            <span class="ttl">中仕切り（インデックス）</span>
-            <input type="number" id="tabCount" min="0" step="1"> 枚 ×
-            <input type="number" id="tabMm" min="0" step="0.05"> mm
-            <button type="button" class="link" id="tabAuto">資料の数にする</button>
-          </div>
-          <div class="field">
-            <span class="ttl">入れるファイルのとじ厚</span>
-            <select id="fileSize"></select>
-            <span id="fileCustomWrap" hidden><input type="number" id="fileCustom" min="1" step="1"> mm</span>
-          </div>
-          <div class="field">
-            <span class="ttl">ファイルの余裕</span>
-            とじ厚の <input type="number" id="margin" min="0" max="50" step="5"> % は空けておく
-          </div>
-        </div>
-        <details class="more">
-          <summary>くわしい設定（用紙の厚さ・はじめの印刷のしかた）</summary>
-          <div class="settings" style="margin-top:10px">
-            <div class="field">
-              <span class="ttl">用紙 10 枚の厚さ</span>
-              A4 <input type="number" id="a4Mm10" min="0.1" step="0.1"> mm ・
-              A3（Z折り） <input type="number" id="a3Mm10" min="0.1" step="0.1"> mm
-            </div>
-            <div class="field">
-              <span class="ttl">新しく入れる資料の印刷</span>
-              A4 <select id="defA4Duplex"><option value="1">両面</option><option value="0">片面</option></select>
-              A3 <select id="defA3Duplex"><option value="1">両面</option><option value="0">片面</option></select>
-            </div>
-          </div>
-        </details>
-      </section>
-
       <div class="help">
         <p><b>計算のしかた：</b>両面印刷は 2 ページで用紙 1 枚、片面印刷は 1 ページで 1 枚。用紙 10 枚で A4 は 1 mm、A3 は Z 折りで 3 枚分重なるので 3 mm。A2 より大きい図面は、A4 の大きさに折ったときの重なりで数えます。</p>
         <p class="only-web"><b>Word：</b>最後に Word で保存したときのページ数を読みます（A3 のページは「ページ設定」が A3 の節から数えます）。数字が違うときは一覧で直してください。</p>
@@ -243,7 +196,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.1.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。 ・
+    v<span id="ver">1.2.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。 ・
     <a href="https://yamamotowt08.github.io/">公開ツールの入口</a>
   </footer>
 </main>
@@ -262,16 +215,14 @@
   const $ = id => document.getElementById(id);
   const defaults = {
     rows: [],
-    a4Mm10: 1, a3Mm10: 3, defA4Duplex: true, defA3Duplex: false,
-    coverCount: 0, coverMm: 0.3, tabCount: 0, tabMm: 0.2,
-    fileSize: '', fileCustom: 50, margin: 10, nextId: 1, nextColor: 0
+    nextId: 1, nextColor: 0
   };
   let st = load();
 
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE) || 'null');
-      if (s && Array.isArray(s.rows)) return Object.assign({}, defaults, s);
+      if (s && Array.isArray(s.rows)) return { rows: s.rows, nextId: s.nextId || 1, nextColor: s.nextColor || 0 };
     } catch (e) { /* 保存できない環境でもそのまま使う */ }
     return JSON.parse(JSON.stringify(defaults));
   }
@@ -282,25 +233,23 @@
   // ---------- 計算 ----------
   const n = v => { const x = Number(v); return isFinite(x) && x > 0 ? x : 0; };
   const int = v => Math.floor(n(v));
-  const a4Mm = () => (n(st.a4Mm10) || 1) / 10;   // A4 用紙 1 枚の厚さ
-  const a3Mm = () => (n(st.a3Mm10) || 3) / 10;   // A3（Z折り）用紙 1 枚の厚さ
+  const A4_MM = 0.1;   // A4 用紙 1 枚の厚さ（10 枚で 1 mm）
+  const A3_MM = 0.3;   // A3 用紙 1 枚の厚さ（Z 折りで 3 枚分。10 枚で 3 mm）
+  const MARGIN = 0.1;  // ファイルのとじ厚の 10% は空けておく
 
   function calcRow(r) {
     const a4 = int(r.a4), a3 = int(r.a3), bigPages = int(r.bigPages);
     const a4Sheets = r.a4Duplex ? Math.ceil(a4 / 2) : a4;
     const a3Sheets = r.a3Duplex ? Math.ceil(a3 / 2) : a3;
-    const mm = a4Sheets * a4Mm() + a3Sheets * a3Mm() + int(r.bigLayers) * a4Mm();
+    const mm = a4Sheets * A4_MM + a3Sheets * A3_MM + int(r.bigLayers) * A4_MM;
     return { pages: a4 + a3 + bigPages, sheets: a4Sheets + a3Sheets + bigPages, a4Sheets, a3Sheets, mm };
   }
 
   function calcAll() {
     const rows = st.rows.map(r => Object.assign({ r }, calcRow(r)));
-    const docMm = rows.reduce((s, x) => s + x.mm, 0);
-    const coverMm = int(st.coverCount) * n(st.coverMm);
-    const tabMm = int(st.tabCount) * n(st.tabMm);
     return {
-      rows, docMm, coverMm, tabMm,
-      total: docMm + coverMm + tabMm,
+      rows,
+      total: rows.reduce((s, x) => s + x.mm, 0),
       sheets: rows.reduce((s, x) => s + x.sheets, 0),
       a4Sheets: rows.reduce((s, x) => s + x.a4Sheets, 0),
       a3Sheets: rows.reduce((s, x) => s + x.a3Sheets, 0),
@@ -308,52 +257,10 @@
     };
   }
 
-  function capacity() {
-    if (st.fileSize === '') return 0;
-    if (st.fileSize === 'custom') return n(st.fileCustom);
-    return n(st.fileSize);
-  }
-  const usable = cap => cap * (1 - Math.min(50, n(st.margin)) / 100);
-
-  // 一番小さい合うファイル
+  // 一番小さい合うファイル（とじ厚の 10% は空けておく）
   function suggestSize(total) {
-    for (const s of FILE_SIZES) if (usable(s) >= total) return s;
+    for (const s of FILE_SIZES) if (s * (1 - MARGIN) >= total) return s;
     return 0;
-  }
-
-  // 分冊案（とじる順番のまま、上から詰めていく）
-  function splitVolumes(res, limit) {
-    const vols = [];
-    let cur = null;
-    const fixedPerVol = int(st.coverCount) * n(st.coverMm); // 表紙は各冊につく
-    const tabEach = n(st.tabMm);
-    let tabsLeft = int(st.tabCount);
-    if (limit - fixedPerVol <= 0) return null;
-    const newVol = () => { cur = { mm: fixedPerVol, parts: [] }; vols.push(cur); };
-    newVol();
-    res.rows.forEach(x => {
-      let tab = 0;
-      if (tabsLeft > 0) { tab = tabEach; tabsLeft--; }
-      const need = x.mm + tab;
-      const whole = { name: x.r.name, from: 1, to: x.pages, all: true };
-      if (cur.mm + need <= limit) { cur.mm += need; cur.parts.push(whole); return; }
-      if (cur.parts.length && fixedPerVol + need <= limit) { newVol(); cur.mm += need; cur.parts.push(whole); return; }
-      // 1 冊に入らない資料はページで分ける（平均の厚さで目安を出す）
-      const perPage = x.pages ? x.mm / x.pages : 0;
-      let from = 1;
-      if (cur.parts.length && limit - cur.mm < limit * 0.15) newVol();
-      cur.mm += tab;
-      while (from <= x.pages) {
-        const fit = perPage > 0 ? Math.floor((limit - cur.mm) / perPage + 1e-9) : x.pages;
-        if (fit < 1) { newVol(); continue; }
-        const to = Math.min(x.pages, from + fit - 1);
-        cur.mm += (to - from + 1) * perPage;
-        cur.parts.push({ name: x.r.name, from, to, all: from === 1 && to === x.pages });
-        from = to + 1;
-        if (from <= x.pages) newVol();
-      }
-    });
-    return vols;
   }
 
   // ---------- 表示 ----------
@@ -399,26 +306,19 @@
       ? `${res.pages.toLocaleString()} ページ ／ 用紙 ${res.sheets.toLocaleString()} 枚（A4 ${res.a4Sheets.toLocaleString()}・A3 ${res.a3Sheets.toLocaleString()}）`
       : '資料を入れると計算します';
 
-    const kv = [];
-    kv.push(['資料（' + st.rows.length + ' 件）', fmt(res.docMm) + ' mm']);
-    if (res.coverMm) kv.push(['表紙・裏表紙', fmt(res.coverMm) + ' mm']);
-    if (res.tabMm) kv.push(['中仕切り', fmt(res.tabMm) + ' mm']);
-    $('kv').innerHTML = kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    $('kv').innerHTML = `<dt>資料（${st.rows.length} 件）</dt><dd>${fmt(res.total)} mm</dd>`;
 
-    const cap = capacity();
-    drawBar(res, cap);
-    renderVerdict(res, cap);
+    drawBar(res);
+    renderVerdict(res);
     return res;
   }
 
-  function drawBar(res, cap) {
+  function drawBar(res) {
     const svg = $('bar');
     const W = svg.clientWidth || 320, H = 54, barY = 12, barH = 30, gap = 2;
-    const max = Math.max(res.total, cap, 1) * 1.08;
+    const max = Math.max(res.total, 1) * 1.08;
     const scale = W / max;
     const segs = res.rows.filter(x => x.mm > 0).map(x => ({ label: x.r.name || '（名前なし）', mm: x.mm, fill: colorOf(x.r), info: `${x.pages} ページ・用紙 ${x.sheets} 枚` }));
-    if (res.coverMm) segs.push({ label: '表紙・裏表紙', mm: res.coverMm, fill: 'var(--extra)', info: `${int(st.coverCount)} 枚` });
-    if (res.tabMm) segs.push({ label: '中仕切り', mm: res.tabMm, fill: 'var(--extra)', info: `${int(st.tabCount)} 枚` });
     let x = 0, out = '';
     segs.forEach((s, i) => {
       const w = Math.max(1, s.mm * scale - (i < segs.length - 1 ? gap : 0));
@@ -427,49 +327,19 @@
       x += s.mm * scale;
     });
     if (!segs.length) out += `<rect x="0" y="${barY}" width="${W}" height="${barH}" rx="4" fill="var(--soft)"></rect>`;
-    if (cap) {
-      const cx = Math.min(W - 1, cap * scale);
-      const ux = usable(cap) * scale;
-      out += `<line x1="${ux}" x2="${ux}" y1="4" y2="${barY + barH + 6}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"></line>`;
-      out += `<line x1="${cx}" x2="${cx}" y1="2" y2="${barY + barH + 8}" stroke="var(--text)" stroke-width="2"></line>`;
-      out += `<text x="${cx}" y="0" dy="-2" text-anchor="${cx > W - 60 ? 'end' : 'middle'}" font-size="11" fill="var(--sub)">とじ厚 ${fmt(cap, 0)} mm</text>`;
-    }
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.innerHTML = out;
     $('axisMax').textContent = fmt(max, 0) + ' mm';
     svg._segs = segs;
   }
 
-  const partText = p => (p.name || '（名前なし）') + (p.all ? '' : `（${p.from}〜${p.to} ページ）`);
-
-  function renderVerdict(res, cap) {
+  function renderVerdict(res) {
     const v = $('verdict');
     if (!res.total) { v.innerHTML = ''; return; }
-    if (!cap) {
-      const s = suggestSize(res.total);
-      v.innerHTML = s
-        ? `<div class="verdict info">とじ厚 <b>${s} mm</b> 以上のファイルに入ります（余裕 ${int(st.margin)}% を見た場合）。</div>`
-        : `<div class="verdict info">とじ厚 100 mm を超えます。ファイルのとじ厚を選ぶと分冊の案を出します。</div>`;
-      return;
-    }
-    const u = usable(cap);
-    if (res.total <= u) {
-      v.innerHTML = `<div class="verdict ok"><b>✓ 入ります</b><br>とじ厚 ${fmt(cap, 0)} mm のファイルに、あと約 ${fmt(cap - res.total)} mm（A4 用紙 約 ${Math.floor((cap - res.total) / a4Mm())} 枚）入ります。</div>`;
-      return;
-    }
-    if (res.total <= cap) {
-      v.innerHTML = `<div class="verdict info"><b>△ ぎりぎりです</b><br>とじ厚 ${fmt(cap, 0)} mm に入りますが、余裕（${int(st.margin)}%）がありません。ひとつ大きいファイルか分冊をおすすめします。</div>`;
-      return;
-    }
-    const vols = splitVolumes(res, u);
-    let html = `<div class="verdict ng"><b>✕ 入りません</b>（${fmt(res.total - cap)} mm オーバー）`;
-    if (vols) {
-      html += `<br>とじ厚 ${fmt(cap, 0)} mm なら <b>${vols.length} 冊</b>に分けると入ります（目安）。<ol>` +
-        vols.map(vol => `<li>${vol.parts.map(p => esc(partText(p))).join('、')} … 約 ${fmt(vol.mm)} mm</li>`).join('') + '</ol>';
-    }
     const s = suggestSize(res.total);
-    if (s) html += `<div style="margin-top:6px;color:var(--text)">1 冊にするなら、とじ厚 ${s} mm 以上のファイル。</div>`;
-    v.innerHTML = html + '</div>';
+    v.innerHTML = s
+      ? `<div class="verdict info">とじ厚 <b>${s} mm</b> 以上のファイルに入ります（とじ厚の 10% は空けておく場合）。</div>`
+      : `<div class="verdict info">とじ厚 100 mm を超えます。分冊にしてください。</div>`;
   }
 
   function resultText() {
@@ -482,53 +352,18 @@
       if (int(r.bigPages)) parts.push(`A2 以上 ${int(r.bigPages)} ページ`);
       L.push(`・${r.name || '（名前なし）'}：${parts.join('・') || '0 ページ'} → 用紙 ${x.sheets} 枚、${fmt(x.mm)} mm`);
     });
-    if (res.coverMm) L.push(`・表紙・裏表紙：${int(st.coverCount)} 枚、${fmt(res.coverMm)} mm`);
-    if (res.tabMm) L.push(`・中仕切り：${int(st.tabCount)} 枚、${fmt(res.tabMm)} mm`);
     L.push(`合計：${res.pages} ページ／用紙 ${res.sheets} 枚（A4 ${res.a4Sheets}・A3 ${res.a3Sheets}）→ 約 ${fmt(res.total)} mm`);
-    L.push(`（用紙 10 枚で A4 ${fmt(n(st.a4Mm10) || 1)} mm、A3 Z折り ${fmt(n(st.a3Mm10) || 3)} mm で計算）`);
-    const cap = capacity();
-    if (cap) {
-      const u = usable(cap);
-      if (res.total <= cap) L.push(`とじ厚 ${fmt(cap, 0)} mm のファイル：${res.total <= u ? '入ります' : 'ぎりぎり入ります'}`);
-      else {
-        const vols = splitVolumes(res, u);
-        L.push(`とじ厚 ${fmt(cap, 0)} mm のファイル：入りません${vols ? `（${vols.length} 冊に分ける案）` : ''}`);
-        if (vols) vols.forEach((vol, i) => L.push(`  ${i + 1} 冊目：${vol.parts.map(partText).join('、')} 約 ${fmt(vol.mm)} mm`));
-      }
-    } else {
-      const s = suggestSize(res.total);
-      if (s) L.push(`入るファイル：とじ厚 ${s} mm 以上`);
-    }
+    L.push('（用紙 10 枚で A4 1 mm、A3 Z折り 3 mm で計算）');
+    const s = suggestSize(res.total);
+    if (s) L.push(`入るファイル：とじ厚 ${s} mm 以上`);
     return L.join('\n');
-  }
-
-  // ---------- 設定の欄 ----------
-  function initSettings() {
-    $('fileSize').innerHTML = '<option value="">選ばない（おすすめを出す）</option>' +
-      FILE_SIZES.map(s => `<option value="${s}">${s} mm</option>`).join('') + '<option value="custom">そのほか（入力）</option>';
-    const bind = (id, key, kind) => {
-      const el = $(id);
-      el.value = kind === 'bool' ? (st[key] ? '1' : '0') : st[key];
-      el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
-        st[key] = kind === 'bool' ? el.value === '1' : el.value;
-        if (id === 'fileSize') $('fileCustomWrap').hidden = el.value !== 'custom';
-        save(); renderResult();
-      });
-    };
-    bind('coverCount', 'coverCount'); bind('coverMm', 'coverMm');
-    bind('tabCount', 'tabCount'); bind('tabMm', 'tabMm');
-    bind('fileSize', 'fileSize'); bind('fileCustom', 'fileCustom'); bind('margin', 'margin');
-    bind('a4Mm10', 'a4Mm10'); bind('a3Mm10', 'a3Mm10');
-    bind('defA4Duplex', 'defA4Duplex', 'bool'); bind('defA3Duplex', 'defA3Duplex', 'bool');
-    $('fileCustomWrap').hidden = st.fileSize !== 'custom';
-    $('tabAuto').addEventListener('click', () => { st.tabCount = st.rows.length; $('tabCount').value = st.tabCount; save(); renderResult(); });
   }
 
   // ---------- 一覧の操作 ----------
   function addRow(r) {
     st.rows.push(Object.assign({
       id: st.nextId++, color: st.nextColor++, name: '', a4: 0, a3: 0, bigPages: 0, bigLayers: 0,
-      a4Duplex: st.defA4Duplex, a3Duplex: st.defA3Duplex, file: '', warn: ''
+      a4Duplex: true, a3Duplex: false, file: '', warn: ''
     }, r));
   }
   $('rows').addEventListener('input', e => {
@@ -970,7 +805,6 @@
   $('print').addEventListener('click', () => window.print());
   window.addEventListener('resize', () => renderResult());
 
-  initSettings();
   renderRows();
   renderResult();
 })();
