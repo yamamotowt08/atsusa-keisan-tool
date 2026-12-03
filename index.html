@@ -184,7 +184,7 @@
 
       <section class="card" id="checkCard">
         <h2><span class="num">3</span>印刷前チェック</h2>
-        <p class="hint">入れたファイルを 1 ページずつ調べて、印刷する前に気になる所を出します。<span class="tag tag-ng">要確認</span> はまちがいの可能性が高いもの、<span class="tag tag-info">お知らせ</span> はわざとなら問題ないものです。</p>
+        <p class="hint">入れたファイルを 1 ページずつ調べて、印刷する前に気になる所を出します。<span class="tag tag-ng">要確認</span> はまちがいの可能性が高いもの、<span class="tag tag-info">お知らせ</span> はわざとなら問題ないものです。<br>「○ページ目」はファイルの先頭から数えた順番、「 」の中はそのページに印刷されているページ番号です。</p>
         <div id="checks"></div>
       </section>
 
@@ -217,7 +217,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.3.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。 ・
+    v<span id="ver">1.3.1</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。 ・
     <a href="https://yamamotowt08.github.io/">公開ツールの入口</a>
   </footer>
 </main>
@@ -366,10 +366,12 @@
   }
 
   // 資料ごとのチェックの結果（両面印刷で裏が白紙になる所は、いまの印刷の設定で出す）
+  const CHECK_VER = 2;   // チェックの文の書き方の版（前の版で調べた資料は入れ直してもらう）
   function checksOf(r) {
+    if (r.checks && r.checkVer !== CHECK_VER) return [{ lv: 'none', t: '前の版で調べた結果です。もう一度ファイルを入れ直すと、新しいチェックの結果が出ます。' }];
     const list = (r.checks || []).slice();
     if (r.a4Duplex && r.breaks && r.breaks.length && int(r.a3) + int(r.bigPages) > 0)
-      list.push({ lv: 'info', t: `両面印刷で裏が白紙になる所：${pagesText(r.breaks, true)}（次のページが A3 のため）。用紙は ${r.breaks.length} 枚ふえます（計算に入れてあります）。` });
+      list.push({ lv: 'info', t: `両面印刷すると、${pagesText(r.breaks, true)}の裏が白紙になります（すぐ次のページが A3 のため）。その分、紙が ${r.breaks.length} 枚ふえます（厚さの計算に入れてあります）。` });
     const order = { ng: 0, info: 1, none: 2 };   // 要確認を先に
     return list.sort((a, b) => order[a.lv] - order[b.lv]);
   }
@@ -556,17 +558,17 @@
     }
     return { name: 'そのほか', std: false };
   }
-  // ページの位置を「p.3、p.7〜9」のように書く（順番がわからないときは数だけ）
+  // ページの位置を「3、7〜9 ページ目」のように書く（順番がわからないときは数だけ）
   function pagesText(list, ordered) {
     if (!ordered) return `${list.length} ページ`;
     const out = [];
     for (let i = 0; i < list.length; i++) {
       let j = i;
       while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++;
-      out.push(j > i ? `p.${list[i]}〜${list[j]}` : `p.${list[i]}`);
+      out.push(j > i ? `${list[i]}〜${list[j]}` : `${list[i]}`);
       i = j;
     }
-    return out.length > 8 ? out.slice(0, 8).join('、') + ` ほか（全部で ${list.length} ページ）` : out.join('、');
+    return (out.length > 8 ? out.slice(0, 8).join('、') + ` ほか（全部で ${list.length} ページ）` : out.join('、')) + ' ページ目';
   }
   const numLabel = x => (x.pre ? `${x.pre}-${x.n}` : `${x.n}`);
 
@@ -574,7 +576,7 @@
   function buildChecks(c, fileName) {
     const items = [];
     if (!c.pages || !c.pages.length) {
-      if (/\.(docx|docm|doc|rtf)$/i.test(fileName)) items.push({ lv: 'none', t: 'Word のファイルはページの中身を調べられません。PDF にして入れるか、アプリ版（EXE）を使うと調べられます。' });
+      if (/\.(docx|docm|doc|rtf)$/i.test(fileName)) items.push({ lv: 'none', t: 'Word のファイルは、中身（ページ番号・白紙など）を調べられません。PDF にして入れるか、アプリ版（EXE）を使ってください。' });
       return { items, breaks: [], runs: null };
     }
     const P = c.pages, ord = c.ordered;
@@ -583,45 +585,55 @@
     P.forEach((pg, i) => {
       const k = paperOf(pg.w, pg.h);
       if (k.std) return;
-      const key = `${k.name}（${Math.round(Math.min(pg.w, pg.h))}×${Math.round(Math.max(pg.w, pg.h))} mm）`;
+      const key = `${k.name}・${Math.round(Math.min(pg.w, pg.h))}×${Math.round(Math.max(pg.w, pg.h))} mm`;
       if (!odd.has(key)) odd.set(key, []);
       odd.get(key).push(i + 1);
     });
-    odd.forEach((list, key) => items.push({ lv: 'ng', t: `A4・A3 以外の大きさ：${pagesText(list, ord)} が ${key}。印刷すると縮小・拡大されます。` }));
+    odd.forEach((list, key) => items.push({ lv: 'ng', t: `${pagesText(list, ord)}が、A4 でも A3 でもない大きさ（${key}）です。このまま印刷すると、縮んだり大きくなったりします。` }));
     // 2. 向き（縦の A4 の中の横向き、横の A3 の中の縦向き）
     const orient = (name, wantWide, label) => {
       const idx = P.map((pg, i) => ({ i: i + 1, k: paperOf(pg.w, pg.h).name, wide: pg.w > pg.h })).filter(x => x.k === name);
       const odd2 = idx.filter(x => x.wide !== wantWide).map(x => x.i);
-      if (odd2.length && odd2.length < idx.length / 2) items.push({ lv: 'info', t: `${label}：${pagesText(odd2, ord)}。とじる向き・印刷の向きを確かめてください。` });
+      if (odd2.length && odd2.length < idx.length / 2) items.push({ lv: 'info', t: `${pagesText(odd2, ord)}は、${label} です（ほかのページと向きがちがいます）。向きがこれで良いか確かめてください。` });
     };
     orient('A4', false, '横向きの A4');
     orient('A3', true, '縦向きの A3');
     // 3. 白紙
     const blanks = P.map((pg, i) => (pg.blank ? i + 1 : 0)).filter(Boolean);
-    if (blanks.length) items.push({ lv: 'info', t: `白紙のページ：${pagesText(blanks, ord)}。わざと入れた白紙なら問題ありません。` });
+    if (blanks.length) items.push({ lv: 'info', t: `${pagesText(blanks, ord)}は、何も書いていない白紙です。わざと入れた白紙なら大丈夫です。` });
     // 4. ページ番号
     if (c.textChecked) {
       const nums = P.map((pg, i) => (pg.num ? { i: i + 1, ...pg.num } : null)).filter(Boolean);
-      if (nums.length < 2) {
-        if (P.length >= 3) items.push({ lv: 'info', t: 'ページ番号が見つかりませんでした（番号を入れていない資料なら問題ありません）。' });
+      // 同じ書き方の番号どうしで、つながっている所が多いときだけ「ページ番号」とみなす（表の数字などを拾ったときは調べない）
+      let good = 0, bad = 0;
+      for (let k = 1; k < nums.length; k++) {
+        const a = nums[k - 1], b = nums[k];
+        if (a.pre !== b.pre) continue;
+        const d = b.n - a.n;
+        if (d > 0 && d <= b.i - a.i) good++; else bad++;
+      }
+      if (nums.length < 2 || good < 2 || bad > good / 3) {
+        if (P.length >= 3) items.push({ lv: 'info', t: nums.length < 2
+          ? 'ページ番号が見つからなかったので、番号の確認はしていません（番号を入れていない資料なら大丈夫です）。'
+          : 'ページ番号をうまく読み取れなかったので、番号の確認はしていません。' });
       } else {
         let found = 0;
         for (let k = 1; k < nums.length && found < 10; k++) {
           const a = nums[k - 1], b = nums[k];
           if (a.pre !== b.pre) continue;                       // 章が変わった
           const d = b.n - a.n;
-          if (d === 0) { items.push({ lv: 'ng', t: `番号の重複：p.${a.i} と p.${b.i} がどちらも「${numLabel(b)}」です。` }); found++; }
-          else if (d < 0) { items.push({ lv: 'ng', t: `番号の順番：p.${b.i} が「${numLabel(b)}」で、前のページ（p.${a.i}）の「${numLabel(a)}」より小さくなっています。` }); found++; }
+          if (d === 0) { items.push({ lv: 'ng', t: `${a.i} ページ目と ${b.i} ページ目に、同じページ番号「${numLabel(b)}」が付いています。` }); found++; }
+          else if (d < 0) { items.push({ lv: 'ng', t: `${b.i} ページ目のページ番号「${numLabel(b)}」が、前の ${a.i} ページ目の「${numLabel(a)}」より小さくなっています。並び順を確かめてください。` }); found++; }
           else if (d > b.i - a.i) {
             const miss = [];
             for (let n = a.n + 1; n < b.n && miss.length < 3; n++) miss.push(numLabel({ pre: a.pre, n }));
-            items.push({ lv: 'ng', t: `番号の抜け：「${numLabel(a)}」（p.${a.i}）の次が「${numLabel(b)}」（p.${b.i}）です。「${miss.join('」「')}」${b.n - a.n - 1 > 3 ? 'など' : ''}が見当たりません。` });
+            items.push({ lv: 'ng', t: `ページ番号が飛んでいます。${a.i} ページ目が「${numLabel(a)}」、次の ${b.i} ページ目が「${numLabel(b)}」で、「${miss.join('」「')}」${b.n - a.n - 1 > 3 ? 'など' : ''}のページがありません。` });
             found++;
           }
         }
       }
     } else if (/\.xd[wb]$/i.test(fileName)) {
-      items.push({ lv: 'none', t: 'DocuWorks は用紙の大きさと向きだけ調べました（ページ番号・白紙は調べられません）。' });
+      items.push({ lv: 'none', t: 'DocuWorks は、紙の大きさと向きだけを調べました。ページ番号と白紙は調べていません。' });
     }
     // 5. A4 と A3 の切れ目（両面印刷のときに裏が白紙になる所）と、A4 のまとまりの長さ
     const breaks = [], runs = [];
@@ -970,7 +982,7 @@
       try {
         const c = await readFile(f);
         const ck = buildChecks(c, f.name);
-        c.checks = ck.items; c.breaks = ck.breaks; c.a4Runs = ck.runs;
+        c.checks = ck.items; c.breaks = ck.breaks; c.a4Runs = ck.runs; c.checkVer = CHECK_VER;
         delete c.pages; delete c.ordered; delete c.textChecked; delete c.mixed;
         addRow(Object.assign({ name: f.name.replace(/\.(pdf|docx|docm|doc|rtf|xdw|xbd)$/i, ''), file: f.name }, c));
         ok++; save(); renderRows(); renderResult();
